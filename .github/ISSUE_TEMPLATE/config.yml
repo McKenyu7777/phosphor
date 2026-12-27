@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Legal notice
+    url: https://github.com/McKenyu7777/phosphor/blob/main/LEGAL.md
+    about: What Phosphor is, what it isn't, and how rights holders can reach us.

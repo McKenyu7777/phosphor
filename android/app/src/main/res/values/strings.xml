@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Phosphor</string>
+    <string name="title_activity_main">Phosphor</string>
+    <string name="package_name">io.github.mckenyu7777.phosphor</string>
+    <string name="custom_url_scheme">io.github.mckenyu7777.phosphor</string>
+</resources>

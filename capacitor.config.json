@@ -1,0 +1,14 @@
+{
+  "appId": "io.github.mckenyu7777.phosphor",
+  "appName": "Phosphor",
+  "webDir": "www",
+  "backgroundColor": "#040708",
+  "ios": {
+    "contentInset": "never",
+    "scheme": "Phosphor",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
