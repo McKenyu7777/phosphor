@@ -163,6 +163,9 @@ const fs = {
     persist(() => store.copy(a, b));
   },
 
+  // the bytes of a song (they aren't held in memory like text files are)
+  readBytes: async (p) => { p = norm(p); if (!nodes.has(p)) throw err('ENOENT', p); await chain; return store.readBytes(p); },
+
   // Audio/thumbnail routes pipe a file into the response; the fake response turns that into a file URL.
   createReadStream(p, opts) {
     const vpath = norm(p);

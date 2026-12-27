@@ -157,6 +157,13 @@
           </div>
         </button>
 
+        <button class="nav-item" data-view="downloads" id="nav-downloads" title="Downloads">
+          <div class="nav-indicator">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10.5l5 5 5-5M4 20.5h16"/></svg>
+            <span class="nav-badge" id="downloads-count" hidden>0</span>
+          </div>
+        </button>
+
 
         <div class="rail-divider"></div>
 
@@ -433,6 +440,19 @@
         </div>
       </section>
 
+
+      <section class="content-view" id="view-downloads">
+        <div class="view-header dq-head">
+          <div><h2 data-i18n>Downloads</h2><span id="downloads-summary" role="status"></span></div>
+          <div class="dq-tools">
+            <button type="button" class="btn-outline-pill" id="btn-downloads-pause" hidden>Pause</button>
+            <button type="button" class="btn-outline-pill" id="btn-downloads-retry" data-i18n hidden>Retry failed</button>
+            <button type="button" class="btn-outline-pill" id="btn-downloads-cancel" data-i18n hidden>Cancel all</button>
+            <button type="button" class="btn-outline-pill" id="btn-downloads-clear" data-i18n hidden>Clear finished</button>
+          </div>
+        </div>
+        <div id="downloads-list"></div>
+      </section>
 
       <section class="content-view" id="view-playlist-detail">
         <button class="btn-icon-pill" id="btn-back-playlists" title="Back" style="margin-bottom: 12px;">
@@ -2689,11 +2709,11 @@
 
   <div class="modal-backdrop hidden" id="link-box-modal" data-state="empty" role="dialog" aria-modal="true" aria-labelledby="link-box-title">
     <div class="settings-card vfd-dialog">
-      <div class="vfd-dialog-head"><h2 id="link-box-title" data-i18n>Paste a link</h2><button type="button" class="btn-icon-pill" id="btn-link-close" title="Close" aria-label="Close">&times;</button></div>
-      <form id="link-box-form"><input type="text" id="link-box-input" class="m3-input" placeholder="YouTube or Spotify link" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" aria-label="YouTube or Spotify link"><button class="btn-pill-primary" type="submit" data-i18n>Read</button></form>
-      <div class="link-box-found"><b id="link-box-name"></b><span id="link-box-sub"></span><button type="button" class="btn-outline-pill" id="btn-link-whole" data-i18n hidden>Use the whole playlist</button><ol id="link-box-list"></ol></div>
+      <div class="vfd-dialog-head"><h2 id="link-box-title" data-i18n>Paste links</h2><button type="button" class="btn-icon-pill" id="btn-link-close" title="Close" aria-label="Close">&times;</button></div>
+      <form id="link-box-form"><textarea id="link-box-input" class="m3-input" rows="3" placeholder="YouTube or Spotify links, one per line" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" aria-label="YouTube or Spotify links"></textarea><button class="btn-pill-primary" type="submit" data-i18n>Read</button></form>
+      <ol id="link-box-list"></ol>
       <p id="link-box-status" role="status"></p>
-      <div class="link-box-actions"><button type="button" class="btn-pill-primary" id="btn-link-play" data-i18n>Play</button><button type="button" class="btn-outline-pill" id="btn-link-save" data-i18n>Save playlist</button><button type="button" class="btn-outline-pill" id="btn-link-download" data-i18n>Download</button></div>
+      <div class="link-box-actions"><button type="button" class="btn-pill-primary" id="btn-link-download">Download</button><button type="button" class="btn-outline-pill" id="btn-link-play" data-i18n>Play</button><button type="button" class="btn-outline-pill" id="btn-link-save">Save playlist</button></div>
     </div>
   </div>
 
@@ -3625,6 +3645,8 @@
   <script src="sync.js"></script>
   <script src="link-box.js"></script>
   <script src="download-match.js"></script>
+  <script src="download-queue-core.js"></script>
+  <script src="downloads.js"></script>
   <script src="vfd.js"></script>
   <script src="profiles.js"></script>
   <script src="lastfm-core.js"></script>

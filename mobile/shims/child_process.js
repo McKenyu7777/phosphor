@@ -67,7 +67,7 @@ function concat(pieces) {
 }
 
 // Fetches every segment of an HLS media playlist and joins them into one file.
-async function downloadHls(playlistUrl, headers, signal, container) {
+async function downloadHls(playlistUrl, headers, signal, container, progress) {
   const m3u = await (await globalThis.__phosphorFetch(playlistUrl, { headers, signal })).text();
   const lines = m3u.split('\n').map((l) => l.trim());
   const key = lines.find((l) => l.startsWith('#EXT-X-KEY') && !/METHOD=NONE/.test(l));
@@ -77,13 +77,14 @@ async function downloadHls(playlistUrl, headers, signal, container) {
   const map = lines.map((l) => l.startsWith('#EXT-X-MAP') && (l.match(/URI="([^"]+)"/) || [])[1]).find(Boolean);
   if (map) urls.unshift(new URL(map, playlistUrl).href);
   if (!urls.length) throw new Error('empty HLS playlist');
-  return joinSegments(await fetchAll(urls, headers, signal), container);
+  return joinSegments(await fetchAll(urls, headers, signal, progress), container);
 }
 
 // Fetches every URL (4 at a time) and returns their bodies in order.
-async function fetchAll(urls, headers, signal) {
+async function fetchAll(urls, headers, signal, progress) {
   const parts = new Array(urls.length);
   let next = 0;
+  let got = 0;
   // once one segment has failed for good (or the download was cancelled) the other workers stop too,
   // instead of fetching the rest of a song that can't be finished
   let failed = null;
@@ -97,6 +98,7 @@ async function fetchAll(urls, headers, signal) {
           const r = await globalThis.__phosphorFetch(urls[i], { headers, signal });
           if (!r.ok) throw Object.assign(new Error(`segment ${i} failed: ${r.status}`), { status: r.status });
           parts[i] = new Uint8Array(await r.arrayBuffer());
+          if (progress) progress(++got / urls.length);
           break;
         } catch (e) {
           // a 403/404 won't change on retry
@@ -112,11 +114,11 @@ async function fetchAll(urls, headers, signal) {
 
 // A googlevideo file in 1 MiB ranges (like yt-dlp: long single requests get throttled or cut off),
 // checked to have arrived whole.
-async function downloadRanges(url, headers, signal, size) {
+async function downloadRanges(url, headers, signal, size, progress) {
   const step = 1 << 20;
   const urls = [];
   for (let a = 0; a < size; a += step) urls.push(`${url}&range=${a}-${Math.min(size, a + step) - 1}`);
-  const bytes = concat(await fetchAll(urls, headers, signal));
+  const bytes = concat(await fetchAll(urls, headers, signal, progress));
   if (bytes.length !== size) throw new Error(`incomplete download: ${bytes.length} of ${size} bytes`);
   return bytes;
 }
@@ -128,12 +130,13 @@ async function download(args, target, signal) {
   const audio = await ex.resolveAudio(target);
   if (signal && signal.aborted) throw new Error('download cancelled');
   const template = opt(args, '-o');
+  const progress = (f) => { if (globalThis.__phosphorDownloadProgress) globalThis.__phosphorDownloadProgress(template, f); }; // the Downloads page (server.js)
   // yt-dlp templates: the user-facing download keeps the real container (no ffmpeg on iOS to convert)
   const named = (ext) => (template.includes('%(ext)s') ? template.replace('%(ext)s', ext) : template);
   let out = named(audio.ext);
   let size;
   // full-quality Opus when the extractor found it; any failure falls back to the stream below
-  const opus = audio.opus && playsOpus() ? await downloadRanges(audio.opus.url, audio.headers, signal, audio.opus.size).catch((e) => {
+  const opus = audio.opus && playsOpus() ? await downloadRanges(audio.opus.url, audio.headers, signal, audio.opus.size, progress).catch((e) => {
     if (signal && signal.aborted) throw e;
     console.warn('[phosphor] Opus download failed, using AAC', e && e.message);
     return null;
@@ -143,7 +146,7 @@ async function download(args, target, signal) {
     await store.writeBytes(out, opus);
     size = opus.length;
   } else if (audio.kind === 'hls') {
-    const bytes = await downloadHls(audio.url, audio.headers, signal, audio.container);
+    const bytes = await downloadHls(audio.url, audio.headers, signal, audio.container, progress);
     await store.writeBytes(out, bytes);
     size = bytes.length;
   } else {

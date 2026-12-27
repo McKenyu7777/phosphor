@@ -10718,11 +10718,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     requestAnimationFrame(() => {
       document.querySelectorAll('.no-enter-anim').forEach(c => c.classList.remove('no-enter-anim'));
-      [el.viewDiscover, el.viewFavorites, el.viewAlbums, document.getElementById('view-artists'), el.viewLocal, el.viewHistory, el.viewQueue, el.viewPlaylistDetail, el.viewAlbum, el.viewArtist, el.viewSettings].forEach(v => {
+      [el.viewDiscover, el.viewFavorites, el.viewAlbums, document.getElementById('view-artists'), el.viewLocal, el.viewHistory, document.getElementById('view-downloads'), el.viewQueue, el.viewPlaylistDetail, el.viewAlbum, el.viewArtist, el.viewSettings].forEach(v => {
         if (v) v.classList.remove('active');
       });
 
-        [el.navDiscover, el.navFavorites, el.navAlbums, document.getElementById('nav-artists'), el.navLocal, el.navHistory, el.navQueue, el.navSettings].forEach(n => {
+        [el.navDiscover, el.navFavorites, el.navAlbums, document.getElementById('nav-artists'), el.navLocal, el.navHistory, document.getElementById('nav-downloads'), el.navQueue, el.navSettings].forEach(n => {
           if (n) n.classList.remove('active');
         });
 
@@ -10753,6 +10753,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (el.viewHistory) el.viewHistory.classList.add('active');
             if (el.navHistory) el.navHistory.classList.add('active');
             renderHistoryView();
+          } else if (viewName === 'downloads') {
+            for (const id of ['view-downloads', 'nav-downloads']) document.getElementById(id).classList.add('active');
           } else if (viewName === 'queue') {
             if (el.viewQueue) el.viewQueue.classList.add('active');
             if (el.navQueue) el.navQueue.classList.add('active');
@@ -16913,78 +16915,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (el.btnConfirmDownload) {
     el.btnConfirmDownload.addEventListener('click', async () => {
+      // every download goes through the Downloads page's list (downloads.js)
+      const enqueue = async (tracks, extra) => {
+        if (el.downloadModal) closeModal(el.downloadModal);
+        const { added, skipped } = await window.PhosphorDownloadList.add(tracks, { format: selectedFormat, quality: selectedQuality, ...extra });
+        if (!added && skipped) showToast(skipped === 1 ? Tm('Already downloaded') : Tm('All {0} songs are already downloaded', skipped), 'info');
+        else if (added && !window.PhosphorDownloadList.queue.paused) showToast(added === 1 ? Tm('Downloading: {0}', tracks[0].title || '') : Tm('Downloading {0} songs', added), 'info');
+        return added;
+      };
       if (downloadBatch) {
         const batch = downloadBatch;
-        el.btnConfirmDownload.disabled = true;
-        let lastDir = null;
-        // Cancel/X used to only hide the dialog while every song kept downloading
-        const batchAbort = new AbortController();
-        downloadAbort = batchAbort;
-        downloadAbortFor = batch;
-        // the dialog may show another download by the time this one reports back
-        const shown = () => downloadBatch === batch;
-        const total = batch.tracks.length;
-        // songs already in the Downloads folder aren't downloaded again (#29)
-        const present = await downloadedInFolder(batch.tracks).catch(() => null);
-        const tracks = present ? batch.tracks.filter((_, i) => !present[i]) : batch.tracks;
-        const skipped = total - tracks.length;
-        const setProgress = (p) => {
-          if (el.downloadBtnText && shown()) el.downloadBtnText.textContent = Tf('Downloading {0}/{1}', Math.min(tracks.length, p.done + p.failed + 1), tracks.length) + (p.failed ? ` · ${Tf('{0} failed', p.failed)}` : '');
-          if (typeof batch.onProgress === 'function') batch.onProgress(p.done + p.failed, tracks.length);
-        };
-        setProgress({ done: 0, failed: 0 });
-        const downloadOne = async (t, { fresh }) => {
-          // an album's songs are found on YouTube first (the file keeps the album's title and artist)
-          let src = t;
-          if (typeof batch.resolve === 'function') {
-            const found = await batch.resolve(t).catch(() => null);
-            if (found && found.url) src = { ...t, url: found.url, id: found.id || t.id };
-          }
-          const downloadUrl = `http://127.0.0.1:${state.serverPort}/api/download?url=${encodeURIComponent(src.url || '')}&id=${encodeURIComponent(src.id || '')}&title=${encodeURIComponent(t.title || '')}&artist=${encodeURIComponent(t.artist || '')}&format=${selectedFormat}&quality=${selectedQuality}${fresh ? '&fresh=1' : ''}`;
-          const res = await fetch(downloadUrl, { signal: batchAbort.signal });
-          const text = await res.text();
-          let data;
-          try { data = JSON.parse(text); } catch (e) { throw Object.assign(new Error(text || 'server error'), { status: res.status }); }
-          if (!data.success) throw Object.assign(new Error(data.error || 'Failed to download'), { status: res.status });
-          if (data.directory) lastDir = data.directory;
-          if (window.PhosphorDownloads) window.PhosphorDownloads.note(src);
-        };
-        const result = tracks.length ? await window.PhosphorDownloadBatch.runDownloadBatch(tracks, downloadOne, {
-          concurrency: 2, signal: batchAbort.signal, onProgress: setProgress,
-        }) : { done: [], failed: [], aborted: batchAbort.signal.aborted };
-        for (const f of result.failed) console.error('Download failed:', f.item.title || f.item.url || '', f.error && f.error.message);
-        const done = result.done.length;
-        const failedTracks = result.failed.map((f) => f.item);
-        if (shown()) el.btnConfirmDownload.disabled = false;
-        if (downloadAbort === batchAbort) downloadAbort = null;
-        if (typeof batch.onDone === 'function') batch.onDone(done + skipped, total);
-        // on phones the server answers with the app's internal path (/data/Downloads); name the real folder
-        if (isPhoneApp && lastDir) {
-          try { lastDir = (await window.electronAPI.getDownloadDir()).dir || lastDir; } catch (e) {}
-        }
-        if (batchAbort.signal.aborted) {
-          // cancelCurrentDownload already closed the dialog; another one may be open by now
-          if (done) showToast(lastDir ? Tm('Stopped. {0} of {1} songs were downloaded to {2}', done, tracks.length, lastDir) : Tm('Stopped. {0} of {1} songs were downloaded', done, tracks.length), 'info');
-          return;
-        }
-        const summary = [Tf('{0} downloaded', done)];
-        if (skipped) summary.push(Tf('{0} already downloaded', skipped));
-        if (failedTracks.length) summary.push(Tf('{0} failed', failedTracks.length));
-        if (!shown()) {
-          showToast(summary.join(' · '), failedTracks.length ? 'error' : 'success');
-          return;
-        }
-        if (failedTracks.length) {
-          // the dialog stays open with the summary; its button now retries just the failed songs
-          downloadBatch = { ...batch, tracks: failedTracks, retry: true };
-          if (el.downloadPreviewArtist) el.downloadPreviewArtist.textContent = summary.join(' · ');
-          updateDownloadBtnLabel();
-          showToast(Tm('Downloaded {0}/{1} ({2} failed)', done + skipped, total, failedTracks.length), 'error');
-          return;
-        }
         downloadBatch = null;
-        if (el.downloadModal) closeModal(el.downloadModal);
-        showToast(lastDir ? Tm('Downloaded {0} tracks to {1}', done, lastDir) + (skipped ? ` (${summary.slice(1).join(', ')})` : '') : summary.join(' · '), 'success');
+        await enqueue(batch.tracks, { from: batch.name, resolve: batch.resolve, onProgress: batch.onProgress, onDone: batch.onDone });
+        window.PhosphorDownloadList.show();
         return;
       }
       if (!trackToDownload) return;
@@ -17003,6 +16946,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         showToast(Tm('Trim end must be after start'), 'error');
         return;
       }
+
+      // the whole song as it is: no need to render it here first
+      const songSec = Math.round(Number(t.duration) || 0);
+      const trimmed = startSec > 0 || (endSec !== null && songSec > 0 && endSec < songSec - 1);
+      if (t.platform !== 'local' && !trimmed && (isPhoneApp || !document.getElementById('download-apply-effects')?.checked)) { await enqueue([t]); return; }
 
       if (el.btnConfirmDownload) {
         el.btnConfirmDownload.disabled = true;
@@ -17111,7 +17059,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (singleAbort.signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
-        const encodeUrl = `http://127.0.0.1:${state.serverPort}/api/encode?title=${encodeURIComponent(t.title || 'untitled')}&artist=${encodeURIComponent(t.artist || 'unknown artist')}&format=${selectedFormat}&quality=${selectedQuality}`;
+        const encodeUrl = `http://127.0.0.1:${state.serverPort}/api/encode?title=${encodeURIComponent(t.title || 'untitled')}&artist=${encodeURIComponent(t.artist || 'unknown artist')}&format=${selectedFormat}&quality=${selectedQuality}&id=${encodeURIComponent(t.id || '')}&url=${encodeURIComponent(t.url || '')}&duration=${encodeURIComponent(t.duration || 0)}&platform=${encodeURIComponent(t.platform || '')}&thumbnail=${encodeURIComponent(/^https:/.test(t.thumbnail || '') ? t.thumbnail : '')}`;
         const resEncode = await fetch(encodeUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'audio/wav' },
@@ -21493,6 +21441,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     radioOn: () => !!activeSongRadio(),
     downloadAll: (list) => openDownloadAllModal(list),
     downloadedInFolder: (tracks) => downloadedInFolder(tracks),
+    switchView: (v) => switchView(v),
     openSettings: (cat) => { switchView('settings'); const b = document.querySelector(`.settings-nav-btn[data-cat="${cat}"]`); if (b) b.click(); },
     audio: el.nativeAudio,
     base: () => `http://127.0.0.1:${state.serverPort}`,

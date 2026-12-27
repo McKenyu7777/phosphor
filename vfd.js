@@ -236,10 +236,11 @@
     }
     // the link box opens from next to the search
     const nav = document.querySelector('.top-nav');
-    const key = make(`<button type="button" class="link-key" title="Paste a YouTube or Spotify link" aria-label="Paste a YouTube or Spotify link">${LINK}<span data-i18n>Paste link</span></button>`);
+    const key = make(`<button type="button" class="link-key" title="Paste YouTube or Spotify links" aria-label="Paste YouTube or Spotify links">${LINK}<span data-i18n>Paste links</span></button>`);
     key.addEventListener('click', () => window.PhosphorLinkBox.open());
     if (nav) nav.insertBefore(key, nav.querySelector('.platform-switch-container'));
-    document.querySelectorAll('.sidebar .nav-item, .sidebar .rail-icon-btn').forEach((b) => caps.push([b, { 'nav-discover': 'Home', 'nav-local': 'Files', 'btn-toggle-presets-drawer': 'Presets', 'btn-toggle-playlists-drawer': 'Playlists', 'nav-settings': 'Settings', 'nav-history': 'History', 'nav-favorites': 'Liked', 'nav-albums': 'Albums', 'nav-artists': 'Artists' }[b.id] || b.title]));
+    document.querySelectorAll('.sidebar .nav-item, .sidebar .rail-icon-btn').forEach((b) => caps.push([b, { 'nav-discover': 'Home', 'nav-local': 'Files', 'btn-toggle-presets-drawer': 'Presets', 'btn-toggle-playlists-drawer': 'Playlists', 'nav-settings': 'Settings', 'nav-history': 'History', 'nav-downloads': 'Downloads', 'nav-favorites': 'Liked', 'nav-albums': 'Albums', 'nav-artists': 'Artists' }[b.id] || b.title]));
+    $('btn-playbar-more').insertAdjacentHTML('beforeend', '<span class="nav-badge" id="dash-downloads-count" hidden></span>');
     const caption = () => caps.forEach(([b, c]) => { b.dataset.cap = T(c); });
     caption();
     window.addEventListener('phosphor:i18n', caption);
@@ -313,6 +314,7 @@
       lamp('btn-toggle-lyrics-panel', !$('right-panel').classList.contains('hidden') && $('drawer-queue').classList.contains('hidden'));
       lamp('btn-toggle-queue', !$('right-panel').classList.contains('hidden') && !$('drawer-queue').classList.contains('hidden'));
       lamp('btn-volume-mute', C.state.isMuted);
+      lamp('btn-playbar-more', document.body.classList.contains('downloads-on'));
       lamp('btn-dash-sync', document.body.classList.contains('peer-on'));
       return q;
     };

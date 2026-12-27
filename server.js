@@ -19,6 +19,8 @@ const ytmArtist = require('./ytm-artist');
 const libraryPages = require('./library-pages');
 const recommendCore = require('./recommend-core');
 const linkBox = require('./link-box-core');
+const songInfo = require('./song-info');
+const { writeTags } = require('./tag-writer');
 const { createTaskQueue, lowerPriority } = require('./ytdlp-queue');
 const { searchSoundcloudApi } = require('./soundcloud-search');
 const { copyStreamToCache } = require('./cache-copy');
@@ -3218,6 +3220,85 @@ function handleLocalCover(req, res, parsedUrl) {
   streamFileToResponse(fs.createReadStream(file), res);
 }
 
+// ---- what goes into a downloaded file: info, cover and lyrics ----
+// how far each download is, for the Downloads page: job -> { phase, pct, t }
+const downloadProgress = new Map();
+const phoneJobs = new Map(); // job -> the cache name its song downloads under (phones)
+function setDownloadProgress(job, phase, pct) {
+  if (!job) return;
+  const p = downloadProgress.get(job);
+  downloadProgress.set(job, { phase, pct: Math.max(p && p.phase === phase ? p.pct : 0, Math.min(100, Math.round(pct || 0))), t: Date.now() });
+  trimCache(downloadProgress, 200);
+}
+
+async function findSongDetails(track) {
+  const want = songInfo.wanted(track);
+  if (!want.title || !want.artist) return null;
+  const q = encodeURIComponent(`${want.artist} ${want.title}`.slice(0, 200));
+  let hit = songInfo.pick(want, songInfo.fromDeezer(await httpsJson(`https://api.deezer.com/search?limit=15&q=${q}`, 6000)));
+  if (hit) {
+    const [song, album] = await Promise.all([
+      httpsJson(`https://api.deezer.com/track/${hit.id}`, 6000),
+      hit.albumId ? httpsJson(`https://api.deezer.com/album/${hit.albumId}`, 6000) : null,
+    ]);
+    return songInfo.addDeezerDetails(hit, song, album);
+  }
+  hit = songInfo.pick(want, songInfo.fromItunes(await fetchItunesJson(`https://itunes.apple.com/search?entity=song&limit=15&term=${q}${itunesCountryParam()}`).catch(() => null)));
+  return hit;
+}
+// phones fetch pictures the way they fetch songs (mobile/bridge.js): there is no resolver for fetchPublic's address check
+async function phoneImage(target) {
+  const r = await globalThis.__phosphorFetch(target);
+  if (!r.ok) return null;
+  const buf = Buffer.from(await r.arrayBuffer());
+  return buf.length >= 500 && buf.length <= IMAGE_PROXY_MAX ? buf : null;
+}
+// the album's own cover when it is known, otherwise the best picture of the upload
+async function findSongCover(track, hit) {
+  const id = seedVideoId({ ...track, platform: track.platform || 'youtube' });
+  const tries = [hit && hit.cover, track.thumbnail, id && `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`, id && `https://i.ytimg.com/vi/${id}/hqdefault.jpg`];
+  for (const url of tries) {
+    if (typeof url !== 'string' || !/^https:\/\//.test(url)) continue;
+    const buf = await (STREAM_VIA_CACHE ? phoneImage(url) : fetchProxiedImage(url)).catch(() => null);
+    const mime = buf ? imageContentType(buf) : '';
+    if (mime === 'image/jpeg' || mime === 'image/png') return { mime, data: new Uint8Array(buf.buffer, buf.byteOffset, buf.length) };
+  }
+  return null;
+}
+// the same lyrics the player shows (the listener's own edit first)
+function findSongLyrics(title, artist, duration) {
+  return new Promise((resolve) => {
+    const res = { writeHead() {}, end(body) { const d = safeJsonParse(body, {}); resolve((d && d.lyrics) || ''); } };
+    handleLyrics(null, res, title, artist, true, duration).catch(() => resolve(''));
+    setTimeout(() => resolve(''), 25000).unref?.();
+  });
+}
+function gatherSongTags(track, { edited = false } = {}) {
+  const work = (async () => {
+    const want = songInfo.wanted(track);
+    const [hit, lyrics] = await Promise.all([findSongDetails(track).catch(() => null), findSongLyrics(want.title, want.artist, want.duration)]);
+    const cover = await findSongCover(track, hit);
+    return songInfo.buildTags(track, hit, songInfo.lyricsForFile(lyrics, { timed: !edited }), cover);
+  })();
+  return work.catch(() => songInfo.buildTags(track, null, '', null));
+}
+// Rewrites a finished file with its tags. The song itself always survives: anything that goes wrong here leaves the
+// file as it was. -> what the Downloads page says about it
+async function tagDownloadedFile(file, tags) {
+  const said = { album: tags.album, year: String(tags.date || '').slice(0, 4), cover: !!tags.cover, lyrics: tags.lyrics ? (songInfo.isTimed(tags.lyrics) ? 'timed' : 'plain') : '' };
+  const tmp = `${file}.tagging`;
+  try {
+    const out = writeTags(new Uint8Array(await fs.promises.readFile(file)), path.extname(file).toLowerCase(), tags);
+    await fs.promises.writeFile(tmp, out.bytes);
+    await fs.promises.rename(tmp, file);
+    return { ...said, tagged: true };
+  } catch (e) {
+    try { logger.error(`Could not write song info: ${path.basename(file)}`, e); } catch (_) {}
+    try { await fs.promises.unlink(tmp); } catch (_) {}
+    return { tagged: false };
+  }
+}
+
 async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3', quality = '0', startParam = null, endParam = null, raw = false, trackId = null, streamUrlParam = null) {
   if (!trackUrl && (!title || !artist)) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -3290,6 +3371,16 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
     return res.end(JSON.stringify(outcome.body));
   }
 
+  const asked = url.parse(req.url || '', true).query;
+  const job = /^[\w-]{1,40}$/.test(asked.job || '') ? asked.job : '';
+  // looked up while the song downloads, so it costs next to no extra time
+  const tagsReady = isRaw ? null : gatherSongTags({
+    title: title || cleanTitle, artist: artist || cleanArtist, id: cleanId, url: trackUrl, duration: Number(asked.duration) || 0,
+    thumbnail: asked.thumbnail || '', album: asked.album || '', platform: asked.platform || 'youtube',
+  }, { edited: start !== null || end !== null });
+  const finishFile = async (file) => { setDownloadProgress(job, 'tagging', 0); return tagDownloadedFile(file, await tagsReady); };
+  setDownloadProgress(job, 'finding', 0);
+
   let resolveDownload;
   downloadPromise = downloadKey ? new Promise(resolve => { resolveDownload = resolve; }) : null;
   if (downloadKey) downloadInFlight.set(downloadKey, downloadPromise);
@@ -3313,14 +3404,35 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
     // (YouTube refusing a long "Download all", #29) was skipped without a try for the next minutes, so retrying
     // it failed at once. A retry (fresh=1) also forgets that failure.
     if (/[?&]fresh=1(&|$)/.test(req.url || '')) ytdlpQueue.forget(`dl:${cacheId}`);
+    globalThis.__phosphorDownloadProgress = (file, f) => { const id = path.basename(String(file)).split('.temp.')[0]; for (const [j, c] of phoneJobs) if (c === id) setDownloadProgress(j, 'downloading', f * 100); };
+    if (job) phoneJobs.set(job, cacheId);
     if (!await findCachedFile(cacheId)) await downloadTrackToDisk(targetUrl, cacheId, 'youtube', { title, artist }, 'normal');
+    phoneJobs.delete(job);
+    if (abandoned()) return;
     const cached = await findCachedFile(cacheId);
     if (!cached) return sendDownloadResponse(500, { success: false, error: STREAM_FAILED });
-    const savedName = `${cleanArtist} - ${cleanTitle}${path.extname(cached)}`;
     await fs.promises.mkdir(downloadsDir, { recursive: true });
-    await fs.promises.copyFile(cached, path.join(downloadsDir, savedName));
+    const base = path.join(downloadsDir, `${cleanArtist} - ${cleanTitle}`);
+    let savedAs = path.extname(cached);
+    let info = { tagged: false };
+    setDownloadProgress(job, 'tagging', 0);
+    const tags = await tagsReady;
+    if (abandoned()) return;
+    try {
+      const out = writeTags(await fs.readBytes(cached), savedAs, tags);
+      savedAs = out.ext;
+      await fs.promises.writeFile(base + savedAs, out.bytes);
+      info = { tagged: true, album: tags.album, year: String(tags.date || '').slice(0, 4), cover: !!tags.cover, lyrics: tags.lyrics ? (songInfo.isTimed(tags.lyrics) ? 'timed' : 'plain') : '' };
+    } catch (e) {
+      // the song without its info is better than no song
+      try { logger.error(`Could not write song info: ${title}`, e); } catch (_) {}
+      savedAs = path.extname(cached);
+      await fs.promises.copyFile(cached, base + savedAs);
+    }
+    // a copy of it from before, saved as another type
+    for (const old of ['.webm', '.aac', '.m4a', '.mp3', '.opus', '.ogg']) if (old !== savedAs) { try { if (fs.existsSync(base + old)) await fs.promises.unlink(base + old); } catch (_) {} }
     downloadsIndex = null;
-    return sendDownloadResponse(200, { success: true, filename: savedName, directory: downloadsDir });
+    return sendDownloadResponse(200, { success: true, filename: `${cleanArtist} - ${cleanTitle}${savedAs}`, directory: downloadsDir, info });
   }
   const cachedFile = cleanId ? await findCachedFile(cleanId) : null;
   if (cachedFile) {
@@ -3346,6 +3458,7 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
           try { fs.unlinkSync(outPath); } catch (_) {}
         }
       });
+      setDownloadProgress(job, 'converting', 0);
       // cancelled while the cached file and ffmpeg were being looked up: the close above has already passed
       if (abandoned()) return;
 
@@ -3358,6 +3471,8 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
           });
           ffmpegProc.on('error', reject);
         });
+        ffmpegProc = null;
+        const info = isRaw ? null : await finishFile(outPath);
         downloadsIndex = null;
         return sendDownloadResponse(200, isRaw ? {
           success: true,
@@ -3365,7 +3480,8 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
         } : {
           success: true,
           filename: outFilename,
-          directory: downloadsDir
+          directory: downloadsDir,
+          info
         });
       } catch (cachedErr) {
         try { await fs.promises.unlink(outPath); } catch (_) {}
@@ -3408,14 +3524,17 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
   // a run that was still waiting in the yt-dlp queue when the app cancelled is stopped as soon as it starts
   const onChild = (c) => {
     child = c;
+    if (job && c.stdout) c.stdout.on('data', (d) => {
+      const s = String(d);
+      const p = s.match(/\[download\]\s+([\d.]+)%/g);
+      if (p) setDownloadProgress(job, 'downloading', parseFloat(p[p.length - 1].replace(/^\D+/, '')));
+      if (/\[ExtractAudio\]/.test(s)) setDownloadProgress(job, 'converting', 0);
+    });
     if (abandoned()) { try { c.kill('SIGKILL'); } catch (e) {} }
   };
 
   const baseName = isRaw ? tempName.replace(/\.wav$/, '') : `${cleanArtist} - ${cleanTitle}`;
   const videoId = cleanId;
-
-  const coverFormats = ['mp3', 'm4a', 'flac', 'opus', 'ogg'];
-  const canCarryCover = !isRaw && coverFormats.includes(ext);
 
   const args = [
     '--no-playlist',
@@ -3423,31 +3542,31 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
     '-x',
     '--audio-format', ext,
     '--audio-quality', safeQuality,
-    '--embed-metadata',
+    '--newline',
     '-o', tempTemplate,
     '--extractor-args', 'youtube:player_client=default,android',
   ];
-  if (canCarryCover) {
-    args.push('--embed-thumbnail', '--convert-thumbnails', 'jpg');
-  }
   if (trimArgs.length) {
     args.push(...trimArgs);
   }
   args.push('--', targetUrl);
 
   try {
-    await executeYtDlp(args, 180000, { onChild, reason: 'download' });
+    await executeYtDlp(args, 900000, { onChild, reason: 'download' });
     if (!isRaw) {
       await cleanupDownloadArtifacts(downloadsDir, beforeFiles, baseName, videoId, ext, true);
       downloadsIndex = null;
     }
+    child = null;
+    const info = isRaw ? null : await finishFile(outPath);
     sendDownloadResponse(200, isRaw ? {
       success: true,
       tempName: tempName
     } : {
       success: true,
       filename: outFilename,
-      directory: downloadsDir
+      directory: downloadsDir,
+      info
     });
   } catch (err) {
     try { logger.error('Download primary failed: ' + (title || trackUrl), err); } catch (_) {}
@@ -3466,29 +3585,29 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
         '-x',
         '--audio-format', ext,
         '--audio-quality', safeQuality,
-        '--embed-metadata',
+        '--newline',
         '-o', tempTemplate,
       ];
-      if (canCarryCover) {
-        fallbackArgs.push('--embed-thumbnail', '--convert-thumbnails', 'jpg');
-      }
       if (trimArgs.length) {
         fallbackArgs.push(...trimArgs);
       }
       fallbackArgs.push('--', targetUrl);
 
-      await executeYtDlp(fallbackArgs, 180000, { onChild, reason: 'download-fallback' });
+      await executeYtDlp(fallbackArgs, 900000, { onChild, reason: 'download-fallback' });
       if (!isRaw) {
         await cleanupDownloadArtifacts(downloadsDir, beforeFiles, baseName, videoId, ext, true);
         downloadsIndex = null;
       }
+      child = null;
+      const info = isRaw ? null : await finishFile(outPath);
       sendDownloadResponse(200, isRaw ? {
         success: true,
         tempName: tempName
       } : {
         success: true,
         filename: outFilename,
-        directory: downloadsDir
+        directory: downloadsDir,
+        info
       });
     } catch (e2) {
       if (!isRaw) {
@@ -3643,6 +3762,10 @@ async function handleEncode(req, res, parsedUrl) {
       });
       ffmpegProc.on('error', reject);
     });
+    ffmpegProc = null;
+    const q = parsedUrl.query;
+    // trimmed or with effects: the lyrics' times would no longer fit, so only the words go in
+    const info = await tagDownloadedFile(outPath, await gatherSongTags({ title, artist, id: cleanTrackId(q.id || ''), url: q.url || '', duration: Number(q.duration) || 0, thumbnail: q.thumbnail || '', platform: q.platform || 'youtube' }, { edited: true }));
 
     downloadsIndex = null;
     if (!res.writableEnded) {
@@ -3650,7 +3773,8 @@ async function handleEncode(req, res, parsedUrl) {
       res.end(JSON.stringify({
         success: true,
         filename: outFilename,
-        directory: downloadsDir
+        directory: downloadsDir,
+        info
       }));
     }
   } catch (err) {
@@ -6442,6 +6566,12 @@ const server = http.createServer(guardHandler(async (req, res) => {
     res.write(`data: ${JSON.stringify(currentAppState)}\n\n`);
     req.on('close', () => sseClients.delete(res));
     return;
+  }
+
+  if (parsedUrl.pathname === '/api/download-progress') {
+    const jobs = String(parsedUrl.query.jobs || '').split(',').slice(0, 20);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ success: true, jobs: Object.fromEntries(jobs.filter((j) => downloadProgress.has(j)).map((j) => [j, downloadProgress.get(j)])) }));
   }
 
   if (parsedUrl.pathname === '/api/download') {

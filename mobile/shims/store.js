@@ -175,6 +175,15 @@ module.exports = {
     return typeof r.data === 'string' ? r.data : await r.data.text();
   },
 
+  async readBytes(vpath) {
+    const r = await Filesystem.readFile(where(vpath));
+    if (typeof r.data !== 'string') return new Uint8Array(await r.data.arrayBuffer());
+    const s = atob(r.data);
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  },
+
   async writeText(vpath, text) {
     const loc = saveTo(vpath);
     await Filesystem.writeFile({ ...loc, data: text, encoding: Encoding.UTF8, recursive: true });

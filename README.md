@@ -10,7 +10,9 @@ Phosphor is a fork of [Muriel](https://github.com/cloverscripts/riff-muriel) by 
 
 - **The dash.** Segmented digits, a tachometer sweep, a red zone. On Windows the sweep shows the music's spectrum; on the phone it shows the position in the song, and dragging it seeks. Settings > Theme > Accent color recolors all of it.
 - **Autoplay.** A song picked from search is followed by its album, its artist, then similar songs. Other versions of the same song are left out.
-- **Paste link.** A YouTube or Spotify link to a song, album or playlist: play it, save it or download it. Spotify songs are matched on YouTube.
+- **Paste links.** Any number of YouTube and Spotify links at once, to songs, albums or playlists: play, save or download them all. Spotify songs are matched on YouTube.
+- **Downloads page.** Every download in one list with its progress. Pause, cancel or retry one song or all of them. The list survives a restart.
+- **Complete files.** Album, year, track number, genre, cover and lyrics (timed ones when there are any) are written into each downloaded file, on Windows and Android.
 - **Match downloads.** The Sync key compares two linked devices only when you press Check now, and downloads only what you confirm. Each device downloads its own copy.
 
 ## Get the .exe and .apk

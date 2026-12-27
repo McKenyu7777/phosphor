@@ -1,29 +1,15 @@
-// The paste-a-link box: a YouTube or Spotify song, album or playlist -> play it, save it, or download it.
-// Spotify's own audio is protected, so its songs are matched by name on YouTube (the same matching as an import).
+// The paste-links box: any number of YouTube and Spotify links to songs, albums and playlists -> play, save or
+// download them all. Spotify's own audio is protected, so its songs are matched by name on YouTube (the same
+// matching as an import).
 (() => {
   const Link = window.PhosphorLink;
   const I18n = window.PhosphorI18n || (() => { const f = (s, ...a) => String(s).replace(/\{(\d)\}/g, (_, i) => (a[i] != null ? a[i] : '')); return { T: (s) => s, Tf: f, Tm: f }; })();
+  const T = (s) => I18n.T(s), Tf = (s, ...a) => I18n.Tf(s, ...a);
   const $ = (id) => document.getElementById(id);
-  let run = 0;       // a newer link makes the answer to an older one void
-  let found = null;  // { link, name, cover, tracks, missing }
-
-  function show(state, text) {
-    const box = $('link-box-modal');
-    box.dataset.state = state;
-    $('link-box-status').textContent = text || '';
-  }
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function render() {
-    const { link, name, tracks, missing } = found;
-    const one = link.kind === 'track';
-    $('link-box-name').textContent = one ? tracks[0].title : name;
-    $('link-box-sub').textContent = one ? tracks[0].artist : I18n.Tf('{0} songs', tracks.length) + (missing ? ` · ${I18n.Tf('{0} not found on YouTube', missing)}` : '');
-    $('link-box-list').innerHTML = one ? '' : tracks.slice(0, 50).map((t, i) => `<li><span>${i + 1}</span><b>${esc(t.title)}</b><i>${esc(t.artist)}</i></li>`).join('')
-      + (tracks.length > 50 ? `<li class="more">${esc(I18n.Tf('and {0} more', tracks.length - 50))}</li>` : '');
-    $('btn-link-save').textContent = I18n.T(one ? 'Add to favorites' : 'Save playlist');
-    $('btn-link-whole').hidden = !link.list;
-    show('ready', link.service === 'spotify' ? I18n.T('Matched on YouTube. Check the list before you download: a few matches can be wrong.') : '');
-  }
+  let items = []; // { link, state: 'waiting'|'busy'|'ready'|'error', note, name, cover, tracks, missing }
+  let run = 0;    // closing the box or removing everything makes answers still on their way void
+  let reading = false;
 
   const LINK_ERRORS = {
     spotify_forbidden: 'This Spotify link is private or blocked. Make the playlist public, or import it in Settings with your account.',
@@ -31,46 +17,105 @@
     spotify_rate_limited: 'Spotify is busy. Wait a minute and try again.',
     spotify_incomplete: 'Spotify only shows part of this long playlist. Connect your account in Settings → Import to get all of it.',
   };
-  async function read(link) {
+  async function read(item) {
     const C = window.PhosphorCore;
-    const mine = ++run;
-    found = null;
-    if (navigator.onLine === false) { show('error', I18n.T('You are offline')); return; }
-    show('busy', I18n.T('Reading the link…'));
+    const { link } = item;
+    const mine = run;
+    const gone = () => mine !== run || !items.includes(item);
+    item.state = 'busy';
+    item.note = T('Reading the link…');
+    render();
     try {
+      if (navigator.onLine === false) throw Object.assign(new Error('x'), { shown: 'You are offline' });
       const res = await fetch(`${C.base()}/api/${link.service === 'spotify' ? 'spotify-import' : 'playlist-import'}?url=${encodeURIComponent(link.url)}`);
       const data = await res.json().catch(() => ({}));
-      if (mine !== run) return;
+      if (gone()) return;
       if (!res.ok || !data.success || !Array.isArray(data.tracks) || !data.tracks.length) throw Object.assign(new Error('x'), { shown: LINK_ERRORS[data.code] || "Couldn't read this link. Is it public, and still there?" });
       let tracks = data.tracks;
       if (link.service === 'spotify') {
         const total = tracks.length;
-        tracks = await C.matchTracks(data.tracks, (n) => { if (mine === run) show('busy', I18n.Tf('Finding songs on YouTube: {0} of {1}', n, total)); });
-        if (mine !== run) return;
-        if (!tracks.length) throw Object.assign(new Error('x'), { shown: 'None of these songs were found on YouTube' });
+        tracks = await C.matchTracks(data.tracks, (n) => { if (!gone()) { item.note = Tf('Finding songs on YouTube: {0} of {1}', n, total); render(); } });
+        if (gone()) return;
+        if (!tracks.length) throw Object.assign(new Error('x'), { shown: total === 1 ? 'Not found on YouTube' : 'None of these songs were found on YouTube' });
       }
-      found = { link, name: data.name || I18n.T('Playlist'), cover: data.cover || '', tracks, missing: data.tracks.length - tracks.length };
-      render();
+      Object.assign(item, { state: 'ready', note: '', name: data.name || T('Playlist'), cover: data.cover || '', tracks, missing: data.tracks.length - tracks.length });
     } catch (e) {
-      if (mine === run) show('error', I18n.T(e.shown || "Couldn't reach the service. Check your connection and try again."));
+      if (gone()) return;
+      Object.assign(item, { state: 'error', note: T(e.shown || "Couldn't reach the service. Check your connection and try again.") });
     }
+    render();
+  }
+  // two links at a time: a long paste doesn't make Spotify or YouTube refuse
+  async function readAll() {
+    if (reading) return;
+    reading = true;
+    const lane = async () => { for (let i; (i = items.find((x) => x.state === 'waiting'));) await read(i); };
+    await Promise.all([lane(), lane()]);
+    reading = false;
+    render();
+    if (items.some((x) => x.state === 'waiting')) readAll();
+  }
+
+  const ready = () => items.filter((i) => i.state === 'ready');
+  function allTracks() {
+    const seen = new Set();
+    return ready().flatMap((i) => i.tracks).filter((t) => { const k = t.id || t.url || `${t.artist}|${t.title}`; return !seen.has(k) && seen.add(k); });
+  }
+  const isSong = (i) => i.link.kind === 'track';
+  const SERVICE = { youtube: 'YouTube', spotify: 'Spotify' };
+  function rowHtml(i, n) {
+    const what = i.state === 'ready' ? (isSong(i) ? i.tracks[0].title : i.name) : `${SERVICE[i.link.service]} ${T(i.link.kind === 'track' ? 'song' : i.link.kind)}`;
+    const sub = i.state === 'ready' ? (isSong(i) ? i.tracks[0].artist : Tf('{0} songs', i.tracks.length) + (i.missing ? `, ${Tf('{0} not found on YouTube', i.missing)}` : '')) : i.state === 'waiting' ? T('Waiting') : i.note;
+    const extra = i.state === 'error' ? `<button type="button" class="btn-outline-pill" data-lb="again" data-n="${n}">${esc(T('Retry'))}</button>`
+      : i.state === 'ready' && i.link.list ? `<button type="button" class="btn-outline-pill" data-lb="whole" data-n="${n}">${esc(T('Use whole playlist'))}</button>` : '';
+    return `<li class="lb-${i.state}"><div><b>${esc(what)}</b><span>${esc(sub)}</span></div>${extra}<button type="button" class="lb-x" data-lb="drop" data-n="${n}" aria-label="${esc(`${T('Remove')}: ${what}`)}">&times;</button></li>`;
+  }
+  function render() {
+    const box = $('link-box-modal');
+    if (!box) return;
+    const ok = ready();
+    const songs = allTracks();
+    const busy = items.filter((i) => i.state === 'busy' || i.state === 'waiting').length;
+    box.dataset.state = !items.length ? 'empty' : ok.length ? 'ready' : busy ? 'busy' : 'error';
+    let list = items.map(rowHtml).join('');
+    // a single playlist or album shows its songs, so wrong matches can be spotted
+    if (items.length === 1 && ok.length === 1 && !isSong(ok[0])) list += ok[0].tracks.slice(0, 50).map((t, i) => `<li class="lb-song"><span>${i + 1}</span><b>${esc(t.title)}</b><i>${esc(t.artist)}</i></li>`).join('') + (ok[0].tracks.length > 50 ? `<li class="more">${esc(Tf('and {0} more', ok[0].tracks.length - 50))}</li>` : '');
+    const ul = $('link-box-list');
+    const top = ul.scrollTop;
+    ul.innerHTML = list;
+    ul.scrollTop = top;
+    $('link-box-status').textContent = busy && items.length > 1 ? Tf('Reading links: {0} of {1} done', items.length - busy, items.length)
+      : ok.some((i) => i.link.service === 'spotify') ? T('Spotify songs are matched on YouTube, and a few matches can be wrong. Check before you download.') : '';
+    $('btn-link-download').textContent = songs.length > 1 ? Tf('Download {0} songs', songs.length) : T('Download');
+    $('btn-link-save').textContent = T(ok.length === 1 && isSong(ok[0]) ? 'Add to favorites' : ok.filter((i) => !isSong(i)).length + (ok.some(isSong) ? 1 : 0) > 1 ? 'Save playlists' : 'Save playlist');
+  }
+
+  function take(text) {
+    const { links, bad } = Link.parseMusicLinks(text);
+    const have = new Set(items.map((i) => i.link.url));
+    const fresh = links.filter((l) => !have.has(l.url));
+    items.push(...fresh.map((link) => ({ link, state: 'waiting', note: '' })));
+    render();
+    if (bad.length) window.PhosphorCore.toast(I18n.Tm(bad.length === 1 ? 'Skipped 1 link that isn’t a YouTube or Spotify song, album or playlist' : 'Skipped {0} links that aren’t YouTube or Spotify songs, albums or playlists', bad.length), 'info');
+    if (fresh.length) readAll();
+    return links.length > 0;
   }
   function submit() {
-    const link = Link.parseMusicLink($('link-box-input').value);
-    if (!link) { run++; found = null; show('error', I18n.T('Paste a YouTube or Spotify link to a song, album or playlist')); return; }
-    read(link);
+    const input = $('link-box-input');
+    if (take(input.value)) input.value = '';
+    else if (!items.length || input.value.trim()) $('link-box-status').textContent = T('Paste YouTube or Spotify links to songs, albums or playlists, one per line');
   }
   function open(text) {
     const C = window.PhosphorCore;
     if (!C) return;
     run++;
-    found = null;
-    $('link-box-input').value = text || '';
-    show('empty', '');
+    items = [];
+    $('link-box-input').value = '';
+    render();
     C.openModal($('link-box-modal'));
-    if (text) submit(); else setTimeout(() => $('link-box-input').focus(), 220);
+    if (text) take(text); else setTimeout(() => $('link-box-input').focus(), 220);
   }
-  function close() { run++; window.PhosphorCore.closeModal($('link-box-modal')); }
+  function close() { run++; items = []; window.PhosphorCore.closeModal($('link-box-modal')); }
 
   function mount() {
     const C = window.PhosphorCore;
@@ -78,44 +123,54 @@
     if (!box) return;
     document.querySelectorAll('[data-open-link-box]').forEach((b) => b.addEventListener('click', () => open()));
     $('btn-link-close').addEventListener('click', close);
-    box.addEventListener('click', (e) => { if (e.target === box) close(); });
     $('link-box-form').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-    $('link-box-input').addEventListener('paste', () => setTimeout(() => { if (Link.parseMusicLink($('link-box-input').value)) submit(); }, 0));
+    const input = $('link-box-input');
+    input.addEventListener('paste', () => setTimeout(() => { if (Link.parseMusicLinks(input.value).links.length) submit(); }, 0));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+    $('link-box-list').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lb]');
+      const i = b && items[Number(b.dataset.n)];
+      if (!i) return;
+      if (b.dataset.lb === 'drop') { items.splice(items.indexOf(i), 1); render(); }
+      else if (b.dataset.lb === 'again') { i.state = 'waiting'; render(); readAll(); }
+      else if (b.dataset.lb === 'whole') { Object.assign(i, { link: Link.youtubeList(i.link.list), state: 'waiting' }); render(); readAll(); }
+    });
     $('btn-link-play').addEventListener('click', () => {
-      if (!found) return;
-      if (found.link.kind === 'track') C.playWithAutoplay(found.tracks[0]); else C.playTrack(found.tracks[0], found.tracks, 0);
+      const songs = allTracks();
+      if (!songs.length) return;
+      if (songs.length === 1) C.playWithAutoplay(songs[0]); else C.playTrack(songs[0], songs, 0);
       close();
     });
     $('btn-link-save').addEventListener('click', () => {
-      if (!found) return;
-      if (found.link.kind === 'track') {
-        if (!C.isFavorite(found.tracks[0])) C.toggleFavorite(found.tracks[0]);
+      const ok = ready();
+      if (!ok.length) return;
+      const singles = ok.filter(isSong).flatMap((i) => i.tracks);
+      const lists = ok.filter((i) => !isSong(i));
+      if (!lists.length && singles.length === 1) {
+        if (!C.isFavorite(singles[0])) C.toggleFavorite(singles[0]);
         C.toast(I18n.Tm('Added to favorites'), 'success');
       } else {
-        C.importPlaylist(found.name, found.tracks, { cover: found.cover });
-        C.toast(I18n.Tm('Saved “{0}”', found.name), 'success');
+        if (singles.length) lists.push({ name: T('Pasted songs'), cover: '', tracks: singles });
+        lists.forEach((l) => C.importPlaylist(l.name, l.tracks, { cover: l.cover }));
+        C.toast(lists.length === 1 ? I18n.Tm('Saved “{0}”', lists[0].name) : I18n.Tm('Saved {0} playlists', lists.length), 'success');
       }
       close();
     });
     $('btn-link-download').addEventListener('click', () => {
-      if (!found) return;
-      const f = found;
+      const songs = allTracks();
+      const ok = ready();
+      if (!songs.length) return;
+      const name = ok.length === 1 ? (isSong(ok[0]) ? songs[0].title : ok[0].name) : T('Pasted links');
       close();
-      if (f.link.kind === 'track') C.download(f.tracks[0]); else C.downloadAll({ name: f.name, tracks: f.tracks });
+      C.downloadAll({ name, tracks: songs });
     });
-    $('btn-link-whole').addEventListener('click', () => {
-      if (!found || !found.link.list) return;
-      const l = Link.youtubeList(found.link.list);
-      $('link-box-input').value = l.url;
-      read(l);
-    });
-    // a link pasted into the search box opens here instead of being searched as words
+    // links pasted into the search box open here instead of being searched as words
     const search = $('search-input');
     if (search) search.addEventListener('paste', (e) => {
       const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
-      if (!Link.parseMusicLink(text)) return;
+      if (!Link.parseMusicLinks(text).links.length) return;
       e.preventDefault();
-      open(text.trim());
+      open(text);
     });
   }
   if (window.PhosphorCore) mount(); else window.addEventListener('phosphor:ready', mount, { once: true });

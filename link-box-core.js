@@ -31,6 +31,20 @@
     }
     return path[0] === 'playlist' && list ? youtubeList(list) : null;
   }
+  // every link in a pasted text, once each; words around them are ignored. bad: addresses that aren't music links
+  function parseMusicLinks(text) {
+    const links = [];
+    const bad = [];
+    const seen = new Set();
+    // two links pasted without a space between them are still two
+    for (const raw of String(text || '').replace(/(https?:\/\/)/gi, ' $1').split(/[\s,;<>"'()[\]]+/)) {
+      const word = raw.replace(/[.!]+$/, '');
+      if (!word) continue;
+      const link = parseMusicLink(word);
+      if (link) { if (!seen.has(link.url)) { seen.add(link.url); links.push(link); } } else if (/^https?:\/\/\S/i.test(word) && !bad.includes(word)) bad.push(word);
+    }
+    return { links: links.slice(0, 200), bad };
+  }
   const spotify = (kind, id) => ({ service: 'spotify', kind, id, url: `https://open.spotify.com/${kind}/${id}` });
   const youtubeList = (id) => ({ service: 'youtube', kind: /^OLAK5uy/.test(id) ? 'album' : 'playlist', id, url: `https://www.youtube.com/playlist?list=${id}` });
 
@@ -43,7 +57,7 @@
     return { title, artist: artist.trim(), duration: Math.round(ms / 1000) };
   }
 
-  const api = { parseMusicLink, youtubeList, parseSpotifyTrack };
+  const api = { parseMusicLink, parseMusicLinks, youtubeList, parseSpotifyTrack };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.PhosphorLink = api;
 })(typeof window !== 'undefined' ? window : globalThis);

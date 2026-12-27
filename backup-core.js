@@ -138,7 +138,7 @@
   // never written by a restore, never in a backup: the sync link (and which devices are in it), the profile list,
   // logins, phone logs, and things that only mean something on the device they were made on
   // (a Riff file also carries its Last.fm login in plain text: Phosphor keeps logins in the server's vault instead)
-  const NEVER = [/^phosphor_sync_/, /^phosphor_p:/, /^phosphor_secret_/, /^phosphor_profiles?(?:_|$)/, /^phosphor_debug_log$/,
+  const NEVER = [/^phosphor_dl_/, /^phosphor_sync_/, /^phosphor_p:/, /^phosphor_secret_/, /^phosphor_profiles?(?:_|$)/, /^phosphor_debug_log$/,
     /^phosphor_custom_css/, /^phosphor_bg_(?:url|vpath)$/, /^phosphor_banner_media$/, /^phosphor_lastfm_(?!enabled$)/];
   const neverKey = (k) => NEVER.some((re) => re.test(k));
   function backupKeyAllowed(key, isDevice) {

@@ -25,3 +25,14 @@ test('a Spotify track page', () => {
   assert.deepStrictEqual(parseSpotifyTrack({ name: 'White Ferrari', artists: [{ name: 'Frank Ocean' }], duration: 248906 }), { title: 'White Ferrari', artist: 'Frank Ocean', duration: 249 });
   assert.strictEqual(parseSpotifyTrack(null), null);
 });
+test('many links at once: any separator, no repeats, other addresses reported', () => {
+  const { parseMusicLinks } = require('../link-box-core');
+  const r = parseMusicLinks(`listen: https://youtu.be/dQw4w9WgXcQ?si=1, https://open.spotify.com/track/${S}?si=2
+1. https://www.youtube.com/watch?v=dQw4w9WgXcQ
+https://open.spotify.com/album/${S}https://www.youtube.com/playlist?list=PLabcdefghijk.
+https://example.com/x (https://soundcloud.com/a/b)`);
+  assert.deepStrictEqual(r.links.map((l) => `${l.service} ${l.kind}`), ['youtube track', 'spotify track', 'spotify album', 'youtube playlist']);
+  assert.deepStrictEqual(r.bad, ['https://example.com/x', 'https://soundcloud.com/a/b']);
+  assert.deepStrictEqual(parseMusicLinks('frank ocean white ferrari'), { links: [], bad: [] });
+  assert.deepStrictEqual(parseMusicLinks(null), { links: [], bad: [] });
+});
