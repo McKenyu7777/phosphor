@@ -376,4 +376,27 @@ html.is-mobile .rail-drawer { left: 8px !important; }
 .dl-songs input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--vfd); }
 .dl-foot { margin-top: 16px; }
 /* nothing may push the whole window sideways towards the hidden side panel */
-html:not(.is-mobile) .app-layout { overflow: clip !important; }
+.app-layout { overflow: clip !important; }
+html.is-mobile, html.is-mobile body { overflow: clip !important; }
+/* the lamp above Files was cut off: that tab alone hid what stands out of its box */
+.sidebar #nav-local:not(.nav-collapsed) { overflow: visible; max-height: none; }
+/* picking songs */
+.multi-select-bar { border-radius: 4px !important; background: #0b0f10 !important; border: 1px solid var(--vfd); }
+.multi-select-bar [hidden] { display: none !important; }
+.track-row .track-row-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid #55605f; border-radius: 3px; color: transparent; }
+.track-row.selected .track-row-check { background: var(--vfd); border-color: var(--vfd); color: #000; }
+.track-row.selected { background: #121a1b; box-shadow: inset 3px 0 0 var(--vfd); }
+#songpick-search { width: 100%; box-sizing: border-box; min-height: 44px; margin-bottom: 8px; padding: 0 12px; background: #020303; border: 1px solid #2a3335; color: var(--md-sys-color-on-surface); font: 400 16px/1 var(--font-family); }
+#songpick-list { list-style: none; margin: 0; padding: 0; height: min(400px, 44vh); overflow: hidden auto; border-block: 1px solid #1f2628; }
+.songpick-row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 4px; cursor: pointer; }
+.songpick-row input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--vfd); }
+.songpick-row img { width: 42px; height: 42px; flex: none; object-fit: cover; background: #121718; }
+.songpick-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.songpick-row b, .songpick-row i { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 500; font-size: 15px; }
+.songpick-row i { color: var(--md-sys-color-on-surface-variant); font-size: 14px; font-weight: 400; }
+.songpick-there { opacity: .5; cursor: default; }
+.songpick-none { padding: 28px 4px; color: var(--md-sys-color-on-surface-variant); }
+#btn-playlist-add-songs { display: inline-flex; align-items: center; gap: 6px; }
+.track-row.selected { border-radius: 0 !important; transform: none !important; }
+#view-history .view-header { flex-wrap: wrap; gap: 8px; }
+#view-history .view-header button { white-space: nowrap; }

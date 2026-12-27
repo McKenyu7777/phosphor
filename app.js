@@ -3917,6 +3917,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         el.nativeAudio.src = streamUrl;
         playSmooth();
         applyAudioSettings();
+        watchOwnFile(currentToken, track, streamUrl);
         return;
       }
 
@@ -4016,8 +4017,55 @@ document.addEventListener('DOMContentLoaded', async () => {
       proxyFallback = src !== data.streamUrl ? null : { token: currentToken, track, url: data.proxyUrl || '' };
       el.nativeAudio.src = src;
       playSmooth();
+      if (data.isLocal) watchOwnFile(currentToken, track, src);
     }
     return true;
+  }
+
+  // Phones: a file on the device normally starts at once. When Android's file link delivers nothing, or the player
+  // refuses it, the whole file is read into memory and played from there; if even that fails, the listener is told.
+  let ownFile = null; // { token, track, url, timer, tried }
+  let ownFileBlob = '';
+  function watchOwnFile(token, track, url) {
+    if (ownFile) clearTimeout(ownFile.timer);
+    if (!isPhoneApp) return;
+    const w = ownFile = { token, track, url, tried: false };
+    w.timer = setTimeout(() => { if (ownFile === w && token === state.loadToken && el.nativeAudio.readyState < 2) rescueOwnFile(token); }, 4000);
+  }
+  function rescueOwnFile(token) {
+    const w = ownFile;
+    if (!w || w.token !== token || token !== state.loadToken || w.tried) return false;
+    w.tried = true;
+    clearTimeout(w.timer);
+    logPlaybackIssue('Own file did not start, reading all of it', el.nativeAudio.error);
+    (async () => {
+      try {
+        const res = await fetch(w.url);
+        if (!res.ok) throw new Error(`file answered ${res.status}`);
+        const bytes = await res.arrayBuffer();
+        if (token !== state.loadToken) return;
+        const b = new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength));
+        const head = String.fromCharCode(...b);
+        if (b.length < 12) throw new Error(`file has ${b.length} bytes`);
+        const type = head.startsWith('OggS') ? 'audio/ogg' : head.startsWith('fLaC') ? 'audio/flac' : head.startsWith('RIFF') ? 'audio/wav' : head.slice(4, 8) === 'ftyp' ? 'audio/mp4' : b[0] === 0x1a && b[1] === 0x45 ? 'audio/webm' : b[0] === 0xff && (b[1] & 0xf6) === 0xf0 ? 'audio/aac' : 'audio/mpeg';
+        if (ownFileBlob) URL.revokeObjectURL(ownFileBlob);
+        ownFileBlob = URL.createObjectURL(new Blob([bytes], { type }));
+        el.nativeAudio.src = ownFileBlob;
+        playSmooth();
+        w.timer = setTimeout(() => { if (ownFile === w && token === state.loadToken && el.nativeAudio.readyState < 2) ownFileFailed(token, w.track); }, 6000);
+      } catch (e) {
+        logPlaybackIssue('Own file could not be read', e);
+        if (token === state.loadToken) ownFileFailed(token, w.track);
+      }
+    })();
+    return true;
+  }
+  function ownFileFailed(token, track) {
+    state.isPlaying = false;
+    document.body.classList.remove('is-playing');
+    updatePlayPauseButton(false, false);
+    setTrackLoading(false);
+    if (!skipUnplayable(token, track)) showToast(Tm('This file can’t be opened. It may have been moved or deleted.'), 'error');
   }
 
   function isGoogleVideoUrl(u) {
@@ -6807,6 +6855,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       state.isPlaying = false;
       document.body.classList.remove('is-playing');
       if (tryProxyFallback(state.loadToken, state.currentTrack)) return;
+      if (rescueOwnFile(state.loadToken)) return;
       if (retryFresh(state.loadToken, state.currentTrack)) return;
       updatePlayPauseButton(false, false);
       if (skipUnplayable(state.loadToken, state.currentTrack)) return;
@@ -8099,7 +8148,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!bar) return;
     bar.classList.toggle('hidden', !multiSel.active);
     const count = document.getElementById('multi-select-count');
-    if (count) count.textContent = `${multiSel.tracks.size} selected`;
+    if (count) count.textContent = Tf('{0} selected', multiSel.tracks.size);
+    // only a playlist or Liked has something to remove songs from
+    const remove = document.getElementById('multi-select-remove');
+    if (remove) remove.hidden = multiSel.context !== 'favorites' && multiSel.context !== 'playlist';
     const hasSel = multiSel.tracks.size > 0;
     ['multi-select-fav', 'multi-select-add', 'multi-select-radio', 'multi-select-download', 'multi-select-remove'].forEach(id => {
       const b = document.getElementById(id);
@@ -8107,9 +8159,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  // the list on screen that songs are picked from (Files, History, search, an artist…); the playlist page and Liked
+  // have their own way to draw
+  function multiSelectList() {
+    return [...document.querySelectorAll('.tracks-list')].find(c => c._selContext === multiSel.context && c.offsetParent && c._selTracks) || null;
+  }
+
   function rerenderMultiSelectView() {
     if (multiSel.context === 'playlist' && state.currentPlaylistId) openPlaylistDetail(state.currentPlaylistId);
     else if (multiSel.context === 'favorites') renderFavoritesView();
+    else {
+      const list = multiSelectList();
+      if (!list) return;
+      const scroller = document.querySelector('.main-content');
+      const top = scroller ? scroller.scrollTop : 0;
+      renderTracks(list, list._selTracks, multiSel.context);
+      if (scroller && scroller.scrollTop !== top) { list.style.paddingBottom = `${list._selTracks.length * 64}px`; scroller.scrollTop = top; scroller.dispatchEvent(new Event('scroll')); }
+    }
   }
 
   function exitMultiSelect(rerender = true) {
@@ -8119,13 +8185,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.classList.remove('multi-select-on');
     updateMultiSelectBar();
     if (rerender) rerenderMultiSelectView();
+    multiSel.context = '';
   }
 
-  function startMultiSelect(context) {
+  function startMultiSelect(context, first = null) {
     if (multiSel.active) return exitMultiSelect();
     multiSel.active = true;
     multiSel.context = context;
     multiSel.tracks.clear();
+    if (first) multiSel.tracks.set(getTrackCanonicalId(first), first);
     document.body.classList.add('multi-select-on');
     updateMultiSelectBar();
     rerenderMultiSelectView();
@@ -8141,6 +8209,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // only what the list shows: with a search typed in, "Select all" took every song and Remove deleted hidden ones
   function multiSelectSourceTracks() {
+    if (multiSel.context !== 'favorites' && multiSel.context !== 'playlist') { const list = multiSelectList(); return list ? list._selTracks : []; }
     const fav = multiSel.context === 'favorites';
     const pl = fav ? null : state.playlists.find(p => p.id === state.currentPlaylistId);
     const all = fav ? state.favorites : (pl ? (pl.tracks || []) : []);
@@ -8169,6 +8238,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       row.addEventListener('contextmenu', (e) => {
         e.preventDefault();
+        if (multiSel.active && multiSel.context === context) { toggleTrackSelection(track, row); return; }
         openTrackContextMenu(e.clientX, e.clientY, track, context, row);
       });
 
@@ -8456,6 +8526,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     closeTrackContextMenu();
     const isFav = state.favorites.some(f => isSameSong(f, track));
     const items = [
+      ...(context !== 'queue' && row.closest('.tracks-list') ? [{ label: 'Select songs', run: () => startMultiSelect(context, track) }] : []),
       { label: 'Play', run: () => row.click() },
       { label: 'Play next', run: () => {
         if (!state.queue.length || state.queueIndex < 0) { playTrack(track); return; }
@@ -8539,6 +8610,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderTracks(container, tracks, context = 'search') {
     if (!container) return;
+    container._selTracks = tracks;
+    container._selContext = context;
     
     // lists inside the drawer scroll the drawer pane, everything else scrolls the main column
     const scrollParent = container.closest('.drawer-pane') || document.querySelector('.main-content');
@@ -10530,6 +10603,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const on = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener('click', fn); };
     on('btn-select-playlist', () => startMultiSelect('playlist'));
     on('btn-select-favorites', () => startMultiSelect('favorites'));
+    on('btn-select-local', () => startMultiSelect(document.getElementById('view-local').classList.contains('is-recent') ? 'recent' : 'local'));
+    on('btn-select-history', () => startMultiSelect('history'));
     on('multi-select-done', () => exitMultiSelect());
     on('multi-select-all', () => {
       const all = multiSelectSourceTracks();
@@ -10606,7 +10681,35 @@ document.addEventListener('DOMContentLoaded', async () => {
   let manyToAddToPlaylist = null;
   // tracks waiting for the playlist that "New playlist" in the add dialog is about to create
   let tracksForNewPlaylist = null;
+  // A song from this device's own files that was saved from a known YouTube video goes into a playlist as that video:
+  // it still plays from the file here, and it plays on the other linked devices too
+  function forPlaylist(t) {
+    if (!t || t.platform !== 'local' || !/^[\w-]{11}$/.test(t.yt || '')) return t;
+    const out = { id: t.yt, title: t.title, artist: t.artist, duration: t.duration, platform: 'youtube', url: `https://www.youtube.com/watch?v=${t.yt}`, thumbnail: `https://i.ytimg.com/vi/${t.yt}/hqdefault.jpg` };
+    if (t.album) out.album = t.album;
+    return out;
+  }
+  function addSongsToPlaylist(pl, list) {
+    if (!Array.isArray(pl.tracks)) pl.tracks = [];
+    let added = 0;
+    for (const t of list.map(forPlaylist)) {
+      if (pl.tracks.some(x => x.id === t.id)) continue;
+      pl.tracks.push(stampAddedAt(t));
+      added++;
+    }
+    if (added) {
+      localStorage.setItem('devsize_playlists', JSON.stringify(state.playlists));
+      renderPlaylistsList();
+      if (state.currentView === 'playlist-detail' && state.currentPlaylistId === pl.id) openPlaylistDetail(pl.id);
+      window.dispatchEvent(new Event('phosphor:library'));
+    }
+    showToast(!added ? Tm('Already in "{0}"', pl.name) : added === 1 ? Tm('Added 1 track to "{0}"', pl.name) : Tm('Added {0} tracks to "{1}"', added, pl.name), added ? 'success' : 'info');
+    return added;
+  }
+
   function openAddToPlaylistModal(track, many = null) {
+    if (track) track = forPlaylist(track);
+    if (many) many = many.map(forPlaylist);
     trackToAddToPlaylist = track;
     manyToAddToPlaylist = many;
     if (!el.playlistPickList) return;
@@ -10723,24 +10826,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         item.appendChild(actionEl);
 
         item.addEventListener('click', () => {
-          if (many) {
-            const fresh = many.filter(m => !pl.tracks.some(t => t.id === m.id));
-            fresh.forEach(m => pl.tracks.push(stampAddedAt(m)));
-            if (fresh.length) {
-              localStorage.setItem('devsize_playlists', JSON.stringify(state.playlists));
-              renderPlaylistsList();
-            }
-            showToast(!fresh.length ? Tm('Already in "{0}"', pl.name) : fresh.length === 1 ? Tm('Added 1 track to "{0}"', pl.name) : Tm('Added {0} tracks to "{1}"', fresh.length, pl.name), fresh.length ? 'success' : 'info');
-          } else if (track) {
-            if (!pl.tracks.some(t => t.id === track.id)) {
-              pl.tracks.push(stampAddedAt(track));
-              localStorage.setItem('devsize_playlists', JSON.stringify(state.playlists));
-              renderPlaylistsList();
-              showToast(Tm('Added to "{0}"', pl.name), 'success');
-            } else {
-              showToast(Tm('Already in "{0}"', pl.name), 'info');
-            }
-          }
+          if (many || track) addSongsToPlaylist(pl, many || [track]);
+          if (many && multiSel.active) exitMultiSelect();
           if (el.addToPlaylistModal) closeModal(el.addToPlaylistModal);
         });
 
@@ -10756,7 +10843,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     state.currentView = viewName;
     if (multiSel.active) {
       const keep = (viewName === 'playlist-detail' && multiSel.context === 'playlist') || (viewName === 'favorites' && multiSel.context === 'favorites');
-      if (!keep) exitMultiSelect(false);
+      if (!keep) { const list = multiSelectList(); exitMultiSelect(false); if (list) list.querySelectorAll('.selectable').forEach(r => { r.classList.remove('selectable', 'selected'); const c = r.querySelector('.track-row-check'); if (c) c.remove(); }); }
     }
 
     requestAnimationFrame(() => {
@@ -11638,6 +11725,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const name = el.newPlaylistInput ? el.newPlaylistInput.value : '';
       if (!name.trim()) return;
       const pending = tracksForNewPlaylist;
+      if (pending && pending.length > 1 && multiSel.active) exitMultiSelect();
       tracksForNewPlaylist = null;
       if (pending && pending.length) {
         // made from the add dialog: put the song(s) in and stay where the user was
@@ -21480,6 +21568,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     state,
     playWithAutoplay: (t) => playWithAutoplay(t),
     refreshLibrary: () => renderLocalView(true),
+    addSongs: (id, list) => { const pl = state.playlists.find((p) => p.id === id); return pl ? addSongsToPlaylist(pl, list) : 0; },
     renderTracks: (box, list, context) => renderTracks(box, list, context),
     matches: (t, q) => matchesTrackQuery(t, normalizeSearch(q)),
     addToPlaylistDialog: (t) => openAddToPlaylistModal(t),

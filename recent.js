@@ -26,6 +26,7 @@
     for (const t of Array.isArray(library) ? library : []) {
       const { fileAdded, yt, name, ...play } = t;
       if (name) names.add(name.toLowerCase());
+      if (yt) play.yt = yt; // see forPlaylist in app.js
       out.push({ play, id: yt || '', added: Number(fileAdded) || 0 });
     }
     for (const f of saved.songs) {
@@ -93,6 +94,6 @@
     const nav = $('nav-local');
     if (nav) nav.addEventListener('click', () => setTimeout(again, 50));
   }
-  window.PhosphorRecent = { PERIODS, chips, deviceSongs, show };
+  window.PhosphorRecent = { PERIODS, chips, deviceSongs, show, tracks: async () => (await files()).map((f) => f.play) };
   if (window.PhosphorCore) mount(); else window.addEventListener('phosphor:ready', mount, { once: true });
 })();

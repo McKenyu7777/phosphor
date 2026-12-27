@@ -16,6 +16,7 @@ Phosphor is a fork of [Muriel](https://github.com/cloverscripts/riff-muriel) by 
 - **Playlist files.** Opens .m3u and .m3u8 playlists from Musicolet and other players. Files named by yt-dlp are recognised by their YouTube id, so the playlist also works on your other device.
 - **Complete files.** Album, year, track number, genre, cover and lyrics (timed ones when there are any) are written into each downloaded file, on Windows and Android.
 - **Match downloads.** Press Sync to compare two linked devices, then one button downloads the new songs on each, whichever app saved them. Nothing is compared or downloaded until you press. Each device downloads its own copy.
+- **Pick many songs.** Select songs in any list and add them to a playlist together, or press Add songs on the playlist.
 - **Recently added.** Files lists what came onto the device in the last 1 to 30 days.
 
 ## Get the .exe and .apk

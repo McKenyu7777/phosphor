@@ -404,6 +404,7 @@
             <span class="view-subtitle" id="local-subtitle">0 tracks in library</span>
           </div>
           <div class="local-add-actions">
+            <button type="button" class="btn-outline-pill" id="btn-select-local" title="Select songs" data-i18n>Select</button>
             <button class="btn-outline-pill" id="btn-add-local-folder" hidden>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
               Add folder
@@ -442,6 +443,7 @@
         <div class="view-header">
           <h2>History</h2>
           <button class="btn-outline-pill btn-encore" id="btn-open-encore"><svg viewBox="0 0 1024 1024" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M512 32Q570 454 992 512Q570 570 512 992Q454 570 32 512Q454 454 512 32Z"/></svg>Phosphor Encore</button>
+          <button type="button" class="btn-outline-pill" id="btn-select-history" title="Select songs" data-i18n>Select</button>
           <button class="btn-outline-pill" id="btn-clear-history">Clear history</button>
         </div>
         <div class="tracks-list" id="history-tracks-list">
@@ -508,6 +510,7 @@
                 </button>
                 <div class="m3-dropdown-menu" id="playlist-sort-menu" role="listbox"></div>
               </div>
+              <button type="button" class="btn-outline-pill" id="btn-playlist-add-songs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n>Add songs</span></button>
               <button class="btn-outline-pill" id="btn-select-playlist" title="Select tracks" aria-label="Select tracks">
                 <span>Select</span>
               </button>
@@ -2727,6 +2730,16 @@
     </div>
   </div>
 
+  <div class="modal-backdrop hidden" id="song-picker-modal" role="dialog" aria-modal="true" aria-labelledby="songpick-title">
+    <div class="settings-card vfd-dialog">
+      <div class="vfd-dialog-head"><h2 id="songpick-title">Add songs</h2><button type="button" class="btn-icon-pill" id="btn-close-songpick" title="Close" aria-label="Close">&times;</button></div>
+      <div class="day-chips" id="songpick-sources" role="group" aria-label="Songs from"><button type="button" class="day-chip" data-src="device" data-i18n>On this device</button><button type="button" class="day-chip" data-src="liked" data-i18n>Liked</button><button type="button" class="day-chip" data-src="history" data-i18n>History</button></div>
+      <input type="search" id="songpick-search" class="m3-input" placeholder="Search these songs" aria-label="Search these songs" autocomplete="off" spellcheck="false">
+      <ul id="songpick-list"></ul>
+      <div class="dl-row dl-foot"><button type="button" class="btn-pill-primary" id="btn-songpick-add" disabled>Add songs</button><button type="button" class="btn-outline-pill" id="btn-songpick-all">Select all</button></div>
+    </div>
+  </div>
+
   <div class="modal-backdrop hidden" id="dl-match-modal" role="dialog" aria-modal="true" aria-labelledby="dl-match-title">
     <div class="settings-card vfd-dialog">
       <div class="vfd-dialog-head"><h2 id="dl-match-title" data-i18n>Match downloads</h2><button type="button" class="btn-icon-pill" id="btn-dl-match-close" title="Close" aria-label="Close">&times;</button></div>
@@ -3613,13 +3626,13 @@
 
   <div class="multi-select-bar hidden" id="multi-select-bar" role="toolbar" aria-label="Selected tracks">
     <span class="multi-select-count" id="multi-select-count" data-i18n>0 selected</span>
+    <button type="button" class="btn-pill-primary" id="multi-select-add">Add to playlist</button>
     <button type="button" class="btn-outline-pill" id="multi-select-all">Select all</button>
     <button type="button" class="btn-outline-pill" id="multi-select-fav">Favorite</button>
-    <button type="button" class="btn-outline-pill" id="multi-select-add">Add to playlist</button>
     <button type="button" class="btn-outline-pill" id="multi-select-radio" title="Radio from selected songs">Start radio</button>
     <button type="button" class="btn-outline-pill" id="multi-select-download">Download</button>
     <button type="button" class="btn-outline-pill" id="multi-select-remove">Remove</button>
-    <button type="button" class="btn-pill-primary" id="multi-select-done">Done</button>
+    <button type="button" class="btn-outline-pill" id="multi-select-done">Done</button>
   </div>
 
   <!-- first, so every script after it sees only the open profile's storage -->
@@ -3656,6 +3669,7 @@
   <script src="sync.js"></script>
   <script src="link-box.js"></script>
   <script src="recent.js"></script>
+  <script src="song-picker.js"></script>
   <script src="download-match.js"></script>
   <script src="download-queue-core.js"></script>
   <script src="downloads.js"></script>

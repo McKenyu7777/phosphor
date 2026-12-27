@@ -1,7 +1,7 @@
-## Phosphor 1.4.0
+## Phosphor 1.5.0
 
-- Sync compares both devices as soon as you press it, and one button downloads the new songs on each. Pick a period (1 to 30 days, or all) and untick what you don't want. Update both devices.
-- Songs saved by yt-dlp and other apps count too: the YouTube link inside each file is read.
-- Files has a Recently added list, with total time, Play and Shuffle.
-- Windows: when YouTube refuses to stream a song (error 403), Phosphor downloads it first and then plays it.
-- Fixed a crash that stopped the next song from loading early.
+- Pick many songs at once: "Select" in Files, Recently added and History, or hold any song and choose "Select songs". Then add them all to a playlist.
+- "Add songs" on a playlist: tick songs from this device, Liked or History and add them in one go.
+- Songs added from your own files play on your other device too, when the file says which YouTube video it came from.
+- Android: the light above Files is back.
+- Android: a file that doesn't start within a few seconds is loaded another way, or Phosphor says it can't be opened.
