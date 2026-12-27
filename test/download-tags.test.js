@@ -23,6 +23,7 @@ test('downloads carry album, lyrics and cover in every format', { skip: tools ? 
   const fake = path.join(home, 'yt-dlp');
   fs.writeFileSync(fake, `#!${process.execPath}
 const a = process.argv; const f = a[a.indexOf('--audio-format') + 1]; const o = a[a.indexOf('-o') + 1].replace('%(ext)s', f).replace(/%%/g, '%');
+require('fs').writeFileSync(${JSON.stringify(path.join(home, 'target'))}, a[a.length - 1]);
 if (a[a.length - 1].includes('gone')) { console.error('ERROR: [youtube] gone: Video unavailable'); process.exit(1); }
 console.log('[download]  12.5% of 3MiB'); console.log('[download] 100% of 3MiB'); console.log('[ExtractAudio] Destination: x');
 const enc = { mp3: 'libmp3lame', m4a: 'aac', flac: 'flac', opus: 'libopus', wav: 'pcm_s16le', ogg: 'libvorbis' }[f];
@@ -31,13 +32,14 @@ setTimeout(() => {}, 300);
 `, { mode: 0o755 });
   const cover = path.join(home, 'c.jpg');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=600x600', '-frames:v', '1', cover]);
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=480x360', '-frames:v', '1', path.join(home, 'wide.jpg')]);
   Object.assign(process.env, { PHOSPHOR_DATA_DIR: path.join(home, 'data'), PHOSPHOR_YTDLP: fake, LOCALAPPDATA: home, XDG_CONFIG_HOME: path.join(home, 'cfg') });
   const config = path.join(home, 'cfg', 'phosphor');
   fs.mkdirSync(config, { recursive: true });
   fs.writeFileSync(path.join(config, 'config.json'), JSON.stringify({ downloadDir: out }));
 
   const answers = (u) => {
-    if (u.hostname === 'api.deezer.com' && u.pathname === '/search') return { data: [{ id: 5, title: 'White Ferrari', duration: 248, artist: { name: 'Frank Ocean' }, album: { id: 7, title: 'Blonde', cover_xl: 'https://covers.test/x.jpg' } }] };
+    if (u.hostname === 'api.deezer.com' && u.pathname === '/search') return { data: [{ id: 5, title: "White Ferrari", duration: 248, artist: { name: 'Frank Ocean' }, album: { id: 7, title: 'Blonde', cover_xl: 'https://covers.test/x.jpg' } }] };
     if (u.pathname === '/track/5') return { track_position: 14, disk_number: 1, isrc: 'QZABC1600014', release_date: '2016-08-20' };
     if (u.pathname === '/album/7') return { nb_tracks: 17, release_date: '2016-08-20', label: 'Boys', artist: { name: 'Frank Ocean' }, genres: { data: [{ name: 'R&B' }] } };
     if (u.hostname === 'lrclib.net' && u.pathname === '/api/get') return { syncedLyrics: '[00:01.00]made-up line one\n[00:02.00]made-up line two', plainLyrics: 'x' };
@@ -60,7 +62,7 @@ setTimeout(() => {}, 300);
   t.mock.method(https, 'request', request);
   t.mock.method(https, 'get', (...a) => { const r = request(...a); r.end(); return r; });
   t.mock.method(dns.promises, 'lookup', async () => [{ address: '93.184.216.34', family: 4 }]);
-  t.mock.method(globalThis, 'fetch', async (u) => (String(u) === 'https://covers.test/x.jpg' ? new Response(fs.readFileSync(cover)) : new Response('', { status: 404 })));
+  t.mock.method(globalThis, 'fetch', async (u) => (String(u).startsWith('https://covers.test/') ? new Response(fs.readFileSync(String(u).endsWith('wide.jpg') ? path.join(home, 'wide.jpg') : cover)) : new Response('', { status: 404 })));
 
   for (const m of ['../server', '../platform']) delete require.cache[require.resolve(m)];
   const { startServer, stopServer, getServerToken } = require('../server');
@@ -87,6 +89,13 @@ setTimeout(() => {}, 300);
       assert.ok(Math.abs(Number(p.format.duration) - 3) < 0.2, f);
     }
     assert.deepStrictEqual(fs.readdirSync(out).sort(), ['flac', 'm4a', 'mp3', 'ogg', 'opus', 'wav'].map((f) => `Frank Ocean - White Ferrari.${f}`), 'nothing left lying around');
+    // a recommended song known only from Deezer is one search, never a page of results; without an album cover
+    // the video's wide picture is cropped square
+    const dz = await get(`/api/download?url=${encodeURIComponent('https://www.youtube.com/results?search_query=x')}&id=dz_74663420&title=Unknown%20Song&artist=Nobody&format=mp3&thumbnail=${encodeURIComponent('https://covers.test/wide.jpg')}`);
+    assert.strictEqual(dz.success, true, dz.error);
+    assert.strictEqual(fs.readFileSync(path.join(home, 'target'), 'utf8'), 'ytsearch1:Nobody Unknown Song official audio');
+    const pic = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', path.join(out, dz.filename)])).streams.find((s) => s.codec_type === 'video');
+    assert.deepStrictEqual([pic.width, pic.height], [270, 270]);
     const gone = await get('/api/download?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dgone&title=X&artist=Y&format=mp3');
     assert.strictEqual(gone.success, false);
     assert.match(gone.error, /Video unavailable/);

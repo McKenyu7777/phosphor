@@ -208,5 +208,5 @@
     render();
   }
   if (window.PhosphorCore) mount(); else window.addEventListener('phosphor:ready', mount, { once: true });
-  window.PhosphorDownloadList = { add, show, get queue() { return queue; } };
+  window.PhosphorDownloadList = { add, show, plainError, get queue() { return queue; } };
 })();

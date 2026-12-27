@@ -3919,20 +3919,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       let resolvedUrl = track.url;
       let resolvedId = track.id;
 
-      if ((!resolvedUrl && !resolvedId) || (resolvedUrl && resolvedUrl.includes('/results?search_query='))) {
-        if (track.searchQuery) {
-          try {
-            const searchRes = await fetch(`http://127.0.0.1:${state.serverPort}/api/search?q=${encodeURIComponent(track.searchQuery)}&platform=youtube&limit=1`, { signal });
-            const sData = await searchRes.json();
-            if (sData.success && sData.tracks && sData.tracks[0]) {
-              resolvedUrl = sData.tracks[0].url;
-              resolvedId = sData.tracks[0].id;
-              state.currentTrack.id = resolvedId;
-              state.currentTrack.url = resolvedUrl;
-              if (!state.currentTrack.thumbnail && sData.tracks[0].thumbnail) state.currentTrack.thumbnail = sData.tracks[0].thumbnail;
-            }
-          } catch (e) {}
-        }
+      if (await findOnYoutube(track, signal)) {
+        resolvedUrl = track.url;
+        resolvedId = track.id;
       }
 
       if (!await attachStream(track, resolvedUrl, resolvedId, currentToken, signal, false)) return;
@@ -3947,6 +3936,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!skipUnplayable(currentToken, track)) showToast(err.message || Tm('Could not load audio stream'), 'error');
       }
     }
+  }
+
+  // A song known only by name (from Deezer, or an address of search results) gets its YouTube id and address.
+  // -> true when it was looked up and found
+  async function findOnYoutube(track, signal) {
+    if ((track.url || track.id) && !(track.url || '').includes('/results?search_query=')) return false;
+    if (!track.searchQuery) return false;
+    try {
+      const res = await fetch(`http://127.0.0.1:${state.serverPort}/api/search?q=${encodeURIComponent(track.searchQuery)}&platform=youtube&limit=1`, { signal });
+      const hit = ((await res.json()).tracks || [])[0];
+      if (!hit) return false;
+      track.id = hit.id;
+      track.url = hit.url;
+      if (!track.thumbnail && hit.thumbnail) track.thumbnail = hit.thumbnail;
+      return true;
+    } catch (e) { return false; }
   }
 
   // Looks the song up (/api/stream-info) and gives its stream to the audio element. Resolves false when
@@ -6844,9 +6849,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Each look-up starts yt-dlp, which can run a JavaScript runtime at full CPU (#16), so the computer
     // only looks up the one song that plays next, and only near the end of this one. Phones download
     // whole songs to play them, so they start on that halfway through.
-    function prefetchNextQueueTrack() {
+    async function prefetchNextQueueTrack() {
       const nextTrack = peekNextQueueTrack();
       if (!nextTrack || nextTrack.platform === 'local' || !(nextTrack.url || nextTrack.id)) return;
+      await findOnYoutube(nextTrack);
       const q = `url=${encodeURIComponent(nextTrack.url || '')}&id=${encodeURIComponent(nextTrack.id || '')}&platform=${nextTrack.platform || state.platform}&title=${encodeURIComponent(nextTrack.title || '')}&artist=${encodeURIComponent(nextTrack.artist || '')}&duration=${encodeURIComponent(nextTrack.duration || 0)}&thumbnail=${encodeURIComponent(nextTrack.thumbnail || '')}`;
       fetch(`http://127.0.0.1:${state.serverPort}/api/${isPhoneApp ? 'stream-info' : 'prefetch'}?${q}&next=1`).catch(() => {});
     }

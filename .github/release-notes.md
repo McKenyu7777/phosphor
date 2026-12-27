@@ -1,5 +1,5 @@
-## Phosphor 1.1.0
+## Phosphor 1.1.1
 
-- Paste many YouTube and Spotify links at once.
-- A Downloads page with progress, pause, cancel and retry.
-- Downloaded files carry their album, year, track number, genre, cover and lyrics.
+- Links to single YouTube songs can be read again.
+- The cover of the playing song is on the dash.
+- Recommended songs start and download reliably; covers taken from videos are square.

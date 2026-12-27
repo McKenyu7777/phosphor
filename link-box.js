@@ -30,7 +30,7 @@
       const res = await fetch(`${C.base()}/api/${link.service === 'spotify' ? 'spotify-import' : 'playlist-import'}?url=${encodeURIComponent(link.url)}`);
       const data = await res.json().catch(() => ({}));
       if (gone()) return;
-      if (!res.ok || !data.success || !Array.isArray(data.tracks) || !data.tracks.length) throw Object.assign(new Error('x'), { shown: LINK_ERRORS[data.code] || "Couldn't read this link. Is it public, and still there?" });
+      if (!res.ok || !data.success || !Array.isArray(data.tracks) || !data.tracks.length) throw Object.assign(new Error('x'), { shown: LINK_ERRORS[data.code] || (link.service === 'youtube' && data.error ? window.PhosphorDownloadList.plainError(data.error) : "Couldn't read this link. Is it public, and still there?") });
       let tracks = data.tracks;
       if (link.service === 'spotify') {
         const total = tracks.length;

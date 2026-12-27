@@ -6,6 +6,7 @@ const https = require('node:https');
 const http = require('node:http');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
+process.env.PHOSPHOR_YTDLP = process.platform === 'win32' ? process.execPath : '/bin/false';
 
 const run = (text, id) => ({ text, ...(id ? { navigationEndpoint: { browseEndpoint: { browseId: id } } } : {}) });
 const vid = (n) => `${n}___________`.slice(0, 11);
@@ -34,6 +35,7 @@ function fakeRequest(a, b, c) {
       if (url.pathname.endsWith('/next')) body = JSON.stringify(watch);
       else if (url.pathname.endsWith('/browse') && p.browseId === 'MPREb_blonde') body = JSON.stringify(album);
     } else if (url.hostname === 'open.spotify.com' && url.pathname === `/embed/track/${S}`) body = spotifyPage;
+    else if (url.pathname === '/oembed') body = url.search.includes('cardcardcar') ? JSON.stringify({ title: 'Joji - PIXELATED KISSES (Official Video)', author_name: '88rising' }) : 'Not Found';
     if (body === null) { req.emit('error', new Error('offline')); return; }
     const res = new PassThrough();
     res.statusCode = 200; res.headers = {};
@@ -66,5 +68,16 @@ test('autoplay and Spotify song links through the server', async (t) => {
     const song = await call('GET', `/api/spotify-import?url=${encodeURIComponent(`https://open.spotify.com/intl-de/track/${S}?si=1`)}`);
     assert.strictEqual(song.status, 200, song.body);
     assert.deepStrictEqual(JSON.parse(song.body).tracks, [{ title: 'White Ferrari', artist: 'Frank Ocean', duration: 249 }]);
+
+    // a single YouTube link is read without yt-dlp: from YouTube Music, or the video's public card when it has none
+    const link = async (id) => JSON.parse((await call('GET', `/api/playlist-import?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`)).body);
+    const one = await link(vid('seed'));
+    assert.strictEqual(one.success, true, one.error);
+    assert.deepStrictEqual([one.tracks.length, one.tracks[0].title, one.tracks[0].artist, one.tracks[0].duration, one.tracks[0].id], [1, 'White Ferrari', 'Frank Ocean', 210, vid('seed')]);
+    const upload = await link('cardcardcar');
+    assert.deepStrictEqual([upload.tracks[0].title, upload.tracks[0].artist], ['PIXELATED KISSES', 'Joji']);
+    const gone = await link('gonegonegon');
+    assert.strictEqual(gone.success, false);
+    assert.ok(gone.error);
   } finally { await stopServer(); }
 });

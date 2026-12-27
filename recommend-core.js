@@ -214,6 +214,32 @@
     return run ? { id: run.navigationEndpoint.browseEndpoint.browseId, title: String(run.text || '') } : null;
   }
 
+  // the video itself on its watch page: { id, title, artist, artistId?, duration, thumbnail, url, platform }, or null
+  function parseSeedTrack(json, videoId) {
+    let row = null;
+    (function walk(n) {
+      if (row || !n || typeof n !== 'object') return;
+      const r = n.playlistPanelVideoRenderer;
+      if (r && r.videoId === videoId) { row = r; return; }
+      for (const k of Object.keys(n)) walk(n[k]);
+    })(json);
+    const title = row && runsText(row.title).trim();
+    if (!title) return null;
+    const runs = list(row.longBylineText && row.longBylineText.runs);
+    const cut = runs.findIndex((x) => x && x.text === ' • ');
+    const by = cut === -1 ? runs : runs.slice(0, cut);
+    const channel = by.map((x) => x && x.navigationEndpoint && x.navigationEndpoint.browseEndpoint && x.navigationEndpoint.browseEndpoint.browseId).find((id) => /^UC[\w-]{22}$/.test(id || ''));
+    const thumbs = list(row.thumbnail && row.thumbnail.thumbnails);
+    return linkedVideo(videoId, title, by.map((x) => x.text).join('') || runsText(row.shortBylineText), parseLength(runsText(row.lengthText)), thumbs.length ? thumbs[thumbs.length - 1].url : '', channel);
+  }
+  function linkedVideo(id, title, artist, duration = 0, thumbnail = '', artistId = '') {
+    const named = cleanVideoTitle(title, artist);
+    return {
+      id, title: named.title, artist: named.artist || 'unknown artist', ...(artistId && !named.renamed ? { artistId } : {}), duration,
+      thumbnail: /^https:/.test(thumbnail) ? thumbnail : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, url: `https://www.youtube.com/watch?v=${id}`, platform: 'youtube', isCached: false,
+    };
+  }
+
   // L = the album, A = the artist's best known, S = similar songs: close to the pick at first, then further away
   const AUTOPLAY_ORDER = 'LALASLSASSLSSASS';
   function buildAutoplay({ seed, album, artist, similar, exclude, blocks, limit = 25 } = {}) {
@@ -257,7 +283,7 @@
     return out;
   }
 
-  const api = { baseTitle, sameSong, parseSeedAlbum, buildAutoplay, parseLength, cleanVideoTitle, parseWatchPlaylist, parseSimilarTracks, parseSimilarArtists, parseTopTracks, dropUnwanted, mixRadio };
+  const api = { parseSeedTrack, linkedVideo, baseTitle, sameSong, parseSeedAlbum, buildAutoplay, parseLength, cleanVideoTitle, parseWatchPlaylist, parseSimilarTracks, parseSimilarArtists, parseTopTracks, dropUnwanted, mixRadio };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.PhosphorRecommend = api;
 })(typeof window !== 'undefined' ? window : globalThis);

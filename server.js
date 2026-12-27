@@ -20,7 +20,7 @@ const libraryPages = require('./library-pages');
 const recommendCore = require('./recommend-core');
 const linkBox = require('./link-box-core');
 const songInfo = require('./song-info');
-const { writeTags } = require('./tag-writer');
+const { writeTags, imageSize } = require('./tag-writer');
 const { createTaskQueue, lowerPriority } = require('./ytdlp-queue');
 const { searchSoundcloudApi } = require('./soundcloud-search');
 const { copyStreamToCache } = require('./cache-copy');
@@ -387,7 +387,7 @@ function youtubeExtractTarget(trackUrl, trackId, platform) {
   const isYt = platform === 'youtube' || platform === 'ytmusic' || !!fromUrl;
   if (!isYt) return { url: trackUrl, youtube: false };
   const id = cleanTrackId(fromUrl || trackId);
-  if (!/^[A-Za-z0-9_-]{6,}$/.test(id)) return { url: trackUrl, youtube: platform === 'youtube' };
+  if (!/^[A-Za-z0-9_-]{6,}$/.test(id) || isCatalogueId(id)) return { url: trackUrl, youtube: platform === 'youtube' };
   return { url: `https://www.youtube.com/watch?v=${id}`, youtube: true };
 }
 
@@ -958,10 +958,12 @@ async function ytMixTracks(seed) {
 // YouTube Music's radio for a song (#19): what it would play next, over plain HTTPS (no yt-dlp, so it works on
 // phones too). These are songs, not search results, and play as they are.
 const ytmRadioCache = new Map();
+// "dz_74663420": a song known from Deezer, not yet found on YouTube. Eight digits make it as long as a video id.
+const isCatalogueId = (id) => /^dz_\d+$/.test(String(id || ''));
 function seedVideoId(seed) {
   if (!seed || (seed.platform && seed.platform !== 'youtube' && seed.platform !== 'ytmusic')) return '';
   const id = cleanTrackId(String(seed.id || '')).replace(/^(yt_|youtube_)/, '');
-  return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
+  return /^[A-Za-z0-9_-]{11}$/.test(id) && !isCatalogueId(id) ? id : '';
 }
 async function ytmRadioTracks(seed) {
   const id = seedVideoId(seed);
@@ -1799,7 +1801,7 @@ async function prefetchTrack(trackUrl, trackId, platform, meta = null, priority 
     cleanId = cleanTrackId(trackUrl.split('v=')[1].split('&')[0]);
   }
   const cacheKey = (cleanId || trackUrl || '').toLowerCase();
-  if (!cacheKey || prefetchingSet.size > 2) return;
+  if (!cacheKey || prefetchingSet.size > 2 || isCatalogueId(cleanId) || /\/results\?/.test(trackUrl || '')) return;
   const isCached = (cleanId && await findCachedFile(cleanId)) || streamUrlCache.has(cacheKey) || (cleanId && streamUrlCache.has(cleanId));
   if (isCached || prefetchingSet.has(cacheKey)) return;
   if (STREAM_VIA_CACHE) {
@@ -3253,6 +3255,34 @@ async function phoneImage(target) {
   const buf = Buffer.from(await r.arrayBuffer());
   return buf.length >= 500 && buf.length <= IMAGE_PROXY_MAX ? buf : null;
 }
+// a video's wide picture -> its square middle, the shape players show covers in. YouTube's 480x360 pictures have
+// black bars above and below. The picture as it was when cropping isn't possible.
+async function squareCover(cover) {
+  const { width, height } = imageSize(cover.data);
+  const size = width === 480 && height === 360 ? 270 : Math.min(width, height);
+  if (!size || Math.max(width, height) <= size * 1.03) return cover;
+  try {
+    if (STREAM_VIA_CACHE) {
+      const canvas = new OffscreenCanvas(size, size);
+      const pic = await createImageBitmap(new Blob([cover.data], { type: cover.mime }));
+      canvas.getContext('2d').drawImage(pic, (width - size) / 2, (height - size) / 2, size, size, 0, 0, size, size);
+      return { mime: 'image/jpeg', data: new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 })).arrayBuffer()) };
+    }
+    const bin = resolveBinary('ffmpeg');
+    if (!bin) return cover;
+    const out = await new Promise((resolve, reject) => {
+      const p = spawn(bin, ['-v', 'error', '-i', 'pipe:0', '-vf', `crop=${size}:${size}`, '-frames:v', '1', '-q:v', '2', '-f', 'mjpeg', 'pipe:1'], { windowsHide: true });
+      const parts = [];
+      const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch (e) {} }, 10000);
+      p.stdout.on('data', (d) => parts.push(d));
+      p.stdin.on('error', () => {});
+      p.on('error', reject);
+      p.on('close', (code) => { clearTimeout(timer); if (code === 0 && parts.length) resolve(Buffer.concat(parts)); else reject(new Error(`ffmpeg ${code}`)); });
+      p.stdin.end(cover.data);
+    });
+    return { mime: 'image/jpeg', data: new Uint8Array(out) };
+  } catch (e) { return cover; }
+}
 // the album's own cover when it is known, otherwise the best picture of the upload
 async function findSongCover(track, hit) {
   const id = seedVideoId({ ...track, platform: track.platform || 'youtube' });
@@ -3261,7 +3291,7 @@ async function findSongCover(track, hit) {
     if (typeof url !== 'string' || !/^https:\/\//.test(url)) continue;
     const buf = await (STREAM_VIA_CACHE ? phoneImage(url) : fetchProxiedImage(url)).catch(() => null);
     const mime = buf ? imageContentType(buf) : '';
-    if (mime === 'image/jpeg' || mime === 'image/png') return { mime, data: new Uint8Array(buf.buffer, buf.byteOffset, buf.length) };
+    if (mime === 'image/jpeg' || mime === 'image/png') return squareCover({ mime, data: new Uint8Array(buf.buffer, buf.byteOffset, buf.length) });
   }
   return null;
 }
@@ -3351,11 +3381,12 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
   const tempTemplate = isRaw ? path.join(tmpDir, tempName.replace(/\.wav$/, '.%(ext)s')) : path.join(downloadsDir, `${tplSafe(cleanArtist)} - ${tplSafe(cleanTitle)}.%(ext)s`);
 
   let targetUrl = trackUrl;
-  if (!isSafeMediaUrl(targetUrl) || targetUrl.includes('deezer.com')) {
+  // an address of search results is a whole page of videos: the first match is the one meant
+  if (!isSafeMediaUrl(targetUrl) || targetUrl.includes('deezer.com') || /\/results\?/.test(targetUrl)) {
     targetUrl = `ytsearch1:${cleanArtist} ${cleanTitle} official audio`;
   }
 
-  let cleanId = cleanTrackId(trackId);
+  let cleanId = isCatalogueId(trackId) ? '' : cleanTrackId(trackId);
   if (!cleanId && targetUrl) {
     const vidMatch = String(targetUrl).match(/(?:v=|\/embed\/|\/watch\/|youtu\.be\/|\/v\/)([a-zA-Z0-9_-]{11})/);
     if (vidMatch) cleanId = cleanTrackId(vidMatch[1]);
@@ -3587,6 +3618,7 @@ async function handleDownload(req, res, trackUrl, title, artist, format = 'mp3',
         '--audio-quality', safeQuality,
         '--newline',
         '-o', tempTemplate,
+        '--extractor-args', YT_PLAYER_CLIENTS,
       ];
       if (trimArgs.length) {
         fallbackArgs.push(...trimArgs);
@@ -4679,6 +4711,26 @@ async function soundcloudImport(link) {
   return { name: obj.title || 'SoundCloud Playlist', cover: obj.artwork_url || (tracks[0] && tracks[0].thumbnail) || '', tracks };
 }
 
+// One YouTube video from a link: only its name, artist and length are needed, so YouTube is asked for just that.
+// yt-dlp is the last resort: it also looks for playable formats, and fails where those need a token.
+async function readYoutubeVideo(id) {
+  const page = `https://www.youtube.com/watch?v=${id}`;
+  const [row, card] = await Promise.all([
+    ytmRequest('next', { videoId: id, isAudioOnly: true }, 8000).then((json) => recommendCore.parseSeedTrack(json, id)).catch(() => null),
+    httpsJson(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(page)}`, 8000),
+  ]);
+  if (row) return row;
+  if (card && card.title) return recommendCore.linkedVideo(id, String(card.title), String(card.author_name || ''));
+  let failed = null;
+  for (const clients of [YT_PLAYER_CLIENTS, null]) {
+    try {
+      const d = JSON.parse(await executeYtDlp(['--no-config', '--no-playlist', '--dump-single-json', '--no-warnings', '--ignore-no-formats-error', ...(clients ? ['--extractor-args', clients] : []), '--', page], 45000, { reason: 'import-video' }));
+      if (d && d.title) return recommendCore.linkedVideo(id, String(d.track || d.title), String(d.artist || d.channel || d.uploader || ''), Math.round(d.duration || 0));
+    } catch (e) { failed = failed || e; }
+  }
+  throw failed || new Error('Video unavailable');
+}
+
 async function handlePlaylistImport(req, res, inputUrl) {
   let parsed;
   try {
@@ -4715,6 +4767,19 @@ async function handlePlaylistImport(req, res, inputUrl) {
   }
 
   const platform = isSoundCloud ? 'soundcloud' : (host === 'music.youtube.com' ? 'ytmusic' : 'youtube');
+
+  const single = isYouTube ? linkBox.parseMusicLink(inputUrl) : null;
+  if (single && single.kind === 'track' && !single.list) {
+    try {
+      const track = await readYoutubeVideo(single.id);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ success: true, name: track.title, cover: track.thumbnail, tracks: [track] }));
+    } catch (err) {
+      try { logger.error('Link could not be read: ' + inputUrl, err); } catch (_) {}
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ success: false, error: String(err.message || err).slice(0, 400) }));
+    }
+  }
 
   if (isSoundCloud) {
     // SoundCloud's own api: share links (on.soundcloud.com) and sets with songs SoundCloud only streams

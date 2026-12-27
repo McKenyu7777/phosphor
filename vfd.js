@@ -195,6 +195,7 @@
     const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
     const dash = make(`<section id="vfd-dash" aria-label="Player">
       <div class="dash-glass">
+        <button type="button" class="dash-art" id="dash-art" title="Now playing and lyrics" aria-label="Now playing and lyrics"><img id="dash-art-img" alt="" draggable="false" hidden></button>
         <div class="dash-time"><span class="dash-cap" data-i18n>Elapsed</span></div>
         <div class="dash-tach"><canvas id="vfd-tach" aria-hidden="true"></canvas></div>
         <div class="dash-vol"><div class="dash-vol-head"><span class="dash-cap" data-i18n>Volume</span></div><div class="dash-gauge"><canvas id="vfd-vol" aria-hidden="true"></canvas></div></div>
@@ -244,6 +245,19 @@
     const caption = () => caps.forEach(([b, c]) => { b.dataset.cap = T(c); });
     caption();
     window.addEventListener('phosphor:i18n', caption);
+
+    // the cover: what the player settled on, including its fallbacks for a dead picture
+    const from = $('playbar-artwork'), art = $('dash-art-img');
+    const showArt = () => {
+      const src = from.style.display === 'none' || !C.state.currentTrack ? '' : from.getAttribute('src') || '';
+      if (!src) { art.hidden = true; art.removeAttribute('src'); } else if (art.getAttribute('src') !== src) art.src = src;
+    };
+    art.addEventListener('load', () => { art.hidden = false; });
+    art.addEventListener('error', () => { art.hidden = true; });
+    new MutationObserver(showArt).observe(from, { attributes: true, attributeFilter: ['src', 'style'] });
+    window.addEventListener('phosphor:track', () => setTimeout(showArt, 0));
+    showArt();
+    $('dash-art').addEventListener('click', () => $('btn-toggle-lyrics-panel').click());
 
     // ---------- seeking ----------
     const audio = C.audio;
