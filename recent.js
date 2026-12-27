@@ -7,7 +7,7 @@
   const C = () => window.PhosphorCore;
   const PERIODS = [1, 3, 7, 15, 30, 0]; // days; 0: everything
   const KEY = 'phosphor_dl_recent_days';
-  const label = (d) => (d === 0 ? T('All') : d === 1 ? T('Past 1 day') : Tf('Past {0} days', d));
+  const label = (d) => (d === 0 ? T('All') : d === 1 ? T('1 day') : Tf('{0} days', d));
   const chips = (on) => PERIODS.map((d) => `<button type="button" class="day-chip${d === on ? ' active' : ''}" data-days="${d}" aria-pressed="${d === on}">${label(d)}</button>`).join('');
   const get = (p) => fetch(`${C().base()}${p}`).then((r) => r.json());
   const watch = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -74,7 +74,7 @@
   function show(recent) {
     on = recent;
     $('view-local').classList.toggle('is-recent', on);
-    for (const b of document.querySelectorAll('#files-tabs button')) { const a = (b.dataset.tab === 'recent') === on; b.classList.toggle('active', a); b.setAttribute('aria-pressed', a); }
+    for (const b of document.querySelectorAll('#files-tabs button')) { const a = (b.dataset.tab === 'recent') === on; if (!b.dataset.tab) continue; b.classList.toggle('active', a); b.setAttribute('aria-pressed', a); }
     if (on) { draw(); load(); } else C().refreshLibrary();
   }
   function mount() {

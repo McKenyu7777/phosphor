@@ -10322,8 +10322,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderPlaylistDescription(pl);
     renderPlaylistDuplicateButton(pl);
     const totalSec = (pl.tracks || []).reduce((acc, t) => acc + (t.duration || 0), 0);
-    const durStr = totalSec > 0 ? ` • ${formatDuration(totalSec)}` : '';
-    if (el.playlistDetailCount) el.playlistDetailCount.textContent = (query ? `${filtered.length} of ${pl.tracks.length} tracks` : `${pl.tracks.length} tracks`) + durStr;
+    const mins = Math.round(totalSec / 60);
+    const durStr = mins < 1 ? '' : `, ${mins < 60 ? Tf('{0} min', mins) : mins % 60 ? Tf('{0} hr {1} min', Math.floor(mins / 60), mins % 60) : Tf('{0} hr', mins / 60)}`;
+    if (el.playlistDetailCount) el.playlistDetailCount.textContent = (query ? Tf('{0} of {1} songs', filtered.length, pl.tracks.length) : pl.tracks.length === 1 ? T('1 song') : Tf('{0} songs', pl.tracks.length)) + durStr;
     const detailCover = document.getElementById('playlist-detail-cover');
     if (detailCover) renderPlaylistCover(detailCover, pl, 160);
     const coverSrc = (pl && pl.cover) ? pl.cover : ((pl.tracks && pl.tracks[0]) ? getTrackThumbUrl(pl.tracks[0]) : '');

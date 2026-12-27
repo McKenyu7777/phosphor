@@ -202,6 +202,7 @@ if (Capacitor.getPlatform() === 'android') {
   const { App } = require('@capacitor/app');
   const visible = (el) => el && !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none';
   App.addListener('backButton', () => {
+    if (window.PhosphorMenu && window.PhosphorMenu.close()) return;
     if (window.PhosphorEncore && document.querySelector('.encore')) { window.PhosphorEncore.close(); return; }
     const modal = [...document.querySelectorAll('.modal-backdrop')].reverse().find((m) => visible(m) && m.classList.contains('visible'));
     if (modal) {

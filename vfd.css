@@ -359,8 +359,8 @@ html.is-mobile .rail-drawer { left: 8px !important; }
 #link-box-list .lb-ready > div > span { white-space: normal; }
 /* Files: all / recently added, and the periods (also in Match downloads) */
 .files-tabs { display: flex; gap: 8px; margin: 0 0 12px; border-bottom: 1px solid #1f2628; }
-.files-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--md-sys-color-on-surface-variant); font: 500 16px/1 var(--font-family); padding: 14px 6px; min-height: 44px; cursor: pointer; }
-.files-tabs button.active { color: var(--md-sys-color-on-surface); border-color: var(--vfd); }
+.files-tabs button[data-tab] { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--md-sys-color-on-surface-variant); font: 500 16px/1 var(--font-family); padding: 14px 6px; min-height: 44px; cursor: pointer; }
+.files-tabs button[data-tab].active { color: var(--md-sys-color-on-surface); border-color: var(--vfd); }
 .recent-bar, #recent-tracks-list { display: none; }
 #view-local.is-recent .recent-bar { display: block; }
 #view-local.is-recent #recent-tracks-list { display: flex; }
@@ -400,3 +400,79 @@ html.is-mobile, html.is-mobile body { overflow: clip !important; }
 .track-row.selected { border-radius: 0 !important; transform: none !important; }
 #view-history .view-header { flex-wrap: wrap; gap: 8px; }
 #view-history .view-header button { white-space: nowrap; }
+
+/* ---------- one height and one corner for controls that stand in a row ---------- */
+:root { --ctl: 42px; }
+.day-chips { gap: 0; overflow: visible; border: 1px solid #2a3335; border-radius: 4px; background: #0b0f10; padding: 0; max-width: 560px; }
+.day-chip { flex: 1 1 0; min-width: 0; min-height: var(--ctl); padding: 0 2px; border: 0; border-radius: 0; background: none; font-size: 14px; white-space: nowrap; }
+.day-chip + .day-chip { border-left: 1px solid #1f2628; }
+.day-chip.active { background: var(--md-sys-color-surface-container-highest); background: color-mix(in srgb, var(--vfd) 16%, #0b0f10); }
+.view-search-box { border-radius: 4px !important; background: #0b0f10 !important; border: 1px solid #1f2628; min-height: var(--ctl); box-sizing: border-box; }
+.view-search-box:focus-within { border-color: var(--vfd); }
+/* pop-up menus */
+.pop-wrap { position: relative; flex: none; }
+.pop-menu { overflow-y: auto; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 220px; padding: 6px 0; background: #0f1415; border: 1px solid #2a3335; border-radius: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, .6); }
+.pop-menu.side { top: 0; right: auto; left: calc(100% + 8px); }
+.pop-menu[hidden], .pop-menu .hidden, .pop-menu button[hidden] { display: none !important; }
+.pop-menu button::after { display: none !important; }
+.pop-menu.pop-menu button:not(#x) { all: unset; min-width: 100% !important; position: relative !important; margin: 0 !important; background: none !important; border: 0; border-radius: 0 !important; box-shadow: none !important; justify-content: flex-start !important; transform: none !important; box-sizing: border-box; display: flex !important; align-items: center; gap: 14px; width: 100% !important; height: auto !important; min-height: 46px; padding: 0 18px; color: var(--md-sys-color-on-surface) !important; font: 500 15px/1.2 var(--font-family); white-space: nowrap; cursor: pointer; }
+.pop-menu button:is(:hover, :focus-visible) { background: #1a2224 !important; }
+.pop-menu button:disabled { opacity: .5; cursor: default; }
+.pop-menu button svg { width: 18px; height: 18px; flex: none; color: var(--md-sys-color-on-surface-variant); }
+.pop-menu.pop-menu button#btn-delete-playlist:not(#x) { color: #ff9d8a !important; margin-top: 6px; border-top: 1px solid #2a3335; }
+.pop-menu #btn-delete-playlist svg { color: inherit; }
+/* playlist page: cover and name, then what you came to do, then the songs */
+#view-playlist-detail #btn-back-playlists { margin-bottom: 8px !important; border-radius: 4px !important; background: none !important; margin-left: -10px; }
+#view-playlist-detail .playlist-detail-header { display: grid !important; grid-template-columns: 148px minmax(0, 1fr) !important; gap: 22px !important; align-items: center !important; padding: 0 !important; margin: 0 0 18px !important; min-height: 0 !important; background: none !important; border: 0 !important; overflow: visible !important; text-align: left; }
+#view-playlist-detail #playlist-hero-fx, #view-playlist-detail .playlist-type-badge { display: none !important; }
+#view-playlist-detail :is(#playlist-detail-cover, .playlist-cover-art, .cover-single-img, .playlist-detail-header img) { width: var(--pl-cover, 148px) !important; height: var(--pl-cover, 148px) !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; aspect-ratio: auto !important; object-fit: cover; margin: 0 !important; border-radius: 4px !important; box-shadow: none !important; }
+#view-playlist-detail #playlist-detail-cover { overflow: hidden; }
+#view-playlist-detail .playlist-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 0; margin: 0; }
+#view-playlist-detail #playlist-detail-title { font: 600 32px/1.15 var(--font-family) !important; margin: 0 !important; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#view-playlist-detail #playlist-detail-count { margin: 0 !important; font-size: 15px; color: var(--md-sys-color-on-surface-variant); font-variant-numeric: tabular-nums; order: 1; }
+#view-playlist-detail #playlist-detail-desc { order: 2; margin: 0 !important; }
+#view-playlist-detail #playlist-detail-desc:empty:not(.editing, :focus) { display: none; }
+.page-actions { position: relative; z-index: 30; display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 8px !important; margin: 0 0 14px !important; padding: 0 !important; overflow: visible !important; }
+.page-actions > button, .page-actions .btn-more { all: unset; box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; height: 46px !important; min-width: 46px; padding: 0 20px !important; border-radius: 4px !important; background: #171d1f !important; color: var(--md-sys-color-on-surface) !important; font: 500 15px/1 var(--font-family); white-space: nowrap; cursor: pointer; }
+.page-actions > button:hover, .page-actions .btn-more:hover, .page-actions .btn-more[aria-expanded="true"] { background: #222b2d !important; }
+.page-actions > button:focus-visible, .page-actions .btn-more:focus-visible { outline: 2px solid var(--vfd); outline-offset: 2px; }
+.page-actions .btn-more { padding: 0 !important; width: 46px; }
+.page-actions #btn-play-playlist { width: auto !important; background: var(--vfd) !important; color: #000 !important; box-shadow: none !important; }
+.page-actions #btn-play-playlist:hover { filter: brightness(1.1); }
+.page-actions svg { flex: none; }
+.list-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; position: relative; z-index: 20; }
+.list-tools .view-search-box { flex: 1 1 0; min-width: 0; width: auto; margin: 0 !important; }
+.list-tools :is(.m3-dropdown-trigger, .btn-outline-pill) { height: var(--ctl) !important; min-height: 0 !important; border-radius: 4px !important; border: 1px solid #1f2628 !important; background: #0b0f10 !important; padding: 0 14px !important; }
+.list-tools .sort-dropdown { flex: none; }
+.list-tools .m3-dropdown-menu { left: auto !important; right: 0 !important; }
+/* Files: tabs, then Select and Add on the same line */
+.files-tabs { align-items: center; }
+.files-tabs .local-add-actions { margin-left: auto; flex-wrap: nowrap; padding-bottom: 6px; }
+.files-tabs .local-add-actions > button, .files-tabs .btn-add-music { height: 38px !important; min-height: 0 !important; padding: 0 14px !important; border-radius: 4px !important; display: inline-flex; align-items: center; gap: 6px; }
+#view-local .view-header:not(:has(h2:not([hidden]))) { display: none; }
+#view-history .view-header button { padding-inline: 14px !important; }
+/* YouTube's 4:3 stills carry a black bar above and below the picture */
+img[src*="ytimg.com"][src*="/hqdefault"] { object-view-box: inset(12.6% 0); object-fit: cover; }
+
+html.is-mobile .top-nav > *, html.is-mobile .top-nav :is(.search-box, .platform-pill-switch, .link-key) { height: var(--ctl) !important; min-height: 0 !important; box-sizing: border-box; }
+html.is-mobile .platform-pill-switch { padding: 0 !important; overflow: hidden; align-items: stretch !important; }
+html.is-mobile .platform-pill-switch .platform-btn { height: 100% !important; min-height: 0 !important; width: 40px !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; display: flex; align-items: center; justify-content: center; }
+html.is-mobile .platform-pill-switch .platform-btn svg { width: 20px; height: 20px; }
+html.is-mobile #view-playlist-detail .playlist-detail-header { grid-template-columns: 104px minmax(0, 1fr) !important; gap: 16px !important; margin-bottom: 14px !important; }
+html.is-mobile #view-playlist-detail #playlist-detail-title { font-size: 24px !important; }
+html.is-mobile .page-actions > button { flex: 1 1 auto; padding: 0 10px !important; }
+html.is-mobile .list-tools .m3-dropdown-trigger { width: var(--ctl); padding: 0 !important; justify-content: center; }
+html.is-mobile .list-tools .m3-dropdown-trigger :is(span, .m3-dropdown-arrow) { display: none; }
+html.is-mobile #view-local .view-header { display: none; }
+.pop-shade { position: fixed; inset: 0; z-index: 5000; background: rgba(0, 0, 0, .6); }
+.pop-shade[hidden] { display: none; }
+.pop-menu.sheet { position: fixed; inset: auto 0 0 0; z-index: 5001; border-width: 1px 0 0; border-radius: 0; box-shadow: none; padding: 8px 0 calc(var(--safe-bottom, 0px) + 8px); max-height: 75vh; overflow-y: auto; }
+.pop-menu.sheet button { min-height: 52px; padding: 0 22px; font-size: 16px; }
+html.is-mobile #view-playlist-detail { --pl-cover: 104px; }
+html.is-mobile #view-playlist-detail #btn-back-playlists { height: 36px !important; margin: -8px 0 4px -8px !important; }
+html.is-mobile .list-tools [data-tool="download"] { width: var(--ctl) !important; min-width: 0 !important; padding: 0 !important; justify-content: center; }
+html.is-mobile .list-tools [data-tool="download"] span { display: none; }
+html.is-mobile #view-favorites .view-header { display: none; }
+.pop-menu.pop-menu button:not(#x):is(:hover, :focus-visible) { background: #1a2224 !important; }
+.pop-menu.pop-menu button.hidden:not(#x), .pop-menu.pop-menu button[hidden]:not(#x) { display: none !important; }
+.list-tools :is(.m3-dropdown-trigger, .btn-outline-pill) { font-size: 14px !important; }

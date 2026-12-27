@@ -1,7 +1,6 @@
-## Phosphor 1.5.0
+## Phosphor 1.6.0
 
-- Pick many songs at once: "Select" in Files, Recently added and History, or hold any song and choose "Select songs". Then add them all to a playlist.
-- "Add songs" on a playlist: tick songs from this device, Liked or History and add them in one go.
-- Songs added from your own files play on your other device too, when the file says which YouTube video it came from.
-- Android: the light above Files is back.
-- Android: a file that doesn't start within a few seconds is loaded another way, or Phosphor says it can't be opened.
+- Cleaner playlist page: cover and name side by side, then Play, Shuffle and Add songs. Everything else is behind the ⋯ button.
+- The search box, link button and source buttons are the same height.
+- Files, Liked and History keep their buttons on one line, so more songs fit on the screen. In Files, "Add" holds Add folder and Add files.
+- No more black bars on playlist covers.
