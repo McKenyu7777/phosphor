@@ -220,8 +220,10 @@
     const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const LINK = icon('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>');
     const sync = make(`<button type="button" id="btn-dash-sync" data-open-dl-match title="Match downloads between your devices">${icon('<path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/>')}</button>`);
+    const add = make(`<button type="button" id="btn-dash-add" title="Add this song to a playlist">${icon('<path d="M4 6h12M4 11h12M4 16h7M18 14v7M14.5 17.5h7"/>')}</button>`);
+    add.addEventListener('click', () => { if (C.state.currentTrack) C.addToPlaylistDialog(C.state.currentTrack); else C.toast(T('Play a song first'), 'info'); });
     const keys = {
-      '.keys-a': [['btn-toggle-fav', 'Like'], ['btn-playbar-more', 'Download'], [sync, 'Sync'], ['btn-playbar-share', 'Share'], ['btn-edit-current-track', 'Edit']],
+      '.keys-a': [['btn-toggle-fav', 'Like'], [add, 'Add'], ['btn-playbar-more', 'Download'], [sync, 'Sync'], ['btn-playbar-share', 'Share'], ['btn-edit-current-track', 'Edit']],
       '.keys-drive': [['btn-shuffle', 'Shuffle'], ['btn-prev', 'Prev'], ['btn-play-pause', ''], ['btn-next', 'Next'], ['btn-repeat', 'Repeat']],
       '.keys-b': [['btn-playbar-radio', 'Radio'], ['btn-toggle-queue', 'Queue'], ['btn-toggle-lyrics-panel', 'Lyrics'], ['btn-open-settings', 'Audio'], ['btn-volume-mute', 'Mute']],
     };

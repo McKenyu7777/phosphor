@@ -608,7 +608,7 @@ public class MediaControlsPlugin extends Plugin {
     private void loadArtwork(String url) {
         if (!url.startsWith("https://")) return;
         artLoader.execute(() -> {
-            Bitmap bitmap = download(url);
+            Bitmap bitmap = download(getContext(), url);
             if (bitmap == null || !url.equals(artworkUrl)) return;
             artwork = bitmap;
             session.setMetadata(metadata());
@@ -616,14 +616,21 @@ public class MediaControlsPlugin extends Plugin {
         });
     }
 
-    private static Bitmap download(String url) {
+    private static Bitmap download(Context ctx, String url) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
             byte[] bytes;
-            try (InputStream in = conn.getInputStream()) { bytes = readAll(in); }
+            int own = url.indexOf("/_capacitor_content_/");
+            if (own > 0) {
+                // the cover of a song on the phone (DeviceMusicPlugin): only the page can open it as an https address
+                Uri uri = Uri.parse("content://" + url.substring(own + "/_capacitor_content_/".length()));
+                try (InputStream in = ctx.getContentResolver().openInputStream(uri)) { bytes = readAll(in); }
+            } else {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                try (InputStream in = conn.getInputStream()) { bytes = readAll(in); }
+            }
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);

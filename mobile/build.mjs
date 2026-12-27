@@ -47,6 +47,7 @@ writeFileSync(join(out, 'build-info.js'), buildInfoScript(''));
 cpSync(join(root, 'assets'), join(out, 'assets'), { recursive: true });
 cpSync(join(root, 'mobile', 'mobile.css'), join(out, 'mobile.css'));
 cpSync(join(root, 'mobile', 'mobile-ui.js'), join(out, 'mobile-ui.js'));
+cpSync(join(root, 'mobile', 'device-music.js'), join(out, 'device-music.js'));
 
 // profiles-core.js stays the first script: everything after it (mobile-bridge.js too) sees the open profile's storage
 let html = readFileSync(join(root, 'index.html'), 'utf8');
@@ -55,6 +56,6 @@ html = html
   .replace('<head>', '<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">')
   .replace('<link rel="stylesheet" href="styles.css">', '<link rel="stylesheet" href="styles.css">\n  <link rel="stylesheet" href="mobile.css">')
   .replace('<script src="audio-engine.js"></script>', '<script src="mobile-bridge.js"></script>\n  <script src="audio-engine.js"></script>')
-  .replace('<script src="app.js"></script>', '<script src="app.js"></script>\n  <script src="mobile-ui.js"></script>');
+  .replace('<script src="app.js"></script>', '<script src="app.js"></script>\n  <script src="mobile-ui.js"></script>\n  <script src="device-music.js"></script>');
 writeFileSync(join(out, 'index.html'), html);
 console.log('www/ ready');

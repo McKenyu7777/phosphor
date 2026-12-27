@@ -1,5 +1,6 @@
-## Phosphor 1.1.1
+## Phosphor 1.2.0
 
-- Links to single YouTube songs can be read again.
-- The cover of the playing song is on the dash.
-- Recommended songs start and download reliably; covers taken from videos are square.
+- Android: "Add folder" in Files lists the folders with music on your phone. Tick some and all their songs are added at once, without copying. New songs in them show up by themselves.
+- Presets and Playlists open again.
+- "Add" on the dash puts the playing song in a playlist, and you can type a new playlist's name right away.
+- Download a whole playlist from the Playlists panel or its page.

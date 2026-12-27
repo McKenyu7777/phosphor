@@ -371,6 +371,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         elModal.classList.add('visible');
+        // a dialog that asks for a name is ready to type in (a hidden field refuses focus, so not any earlier)
+        const field = elModal.querySelector('#new-playlist-input, #new-preset-name, #rename-preset-name');
+        if (field) setTimeout(() => { if (elModal.classList.contains('visible') && !elModal.contains(document.activeElement)) field.focus(); }, 60);
       });
     });
   }
@@ -9321,7 +9324,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span data-i18n>No local tracks in library yet.</span>
             <button class="btn-pill-primary" id="btn-add-local-files-empty" data-i18n>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-              Add files
+              ${window.__phosphorDevice ? 'Add folder' : 'Add files'}
             </button>
           </div>`;
         const emptyBtn = el.localTracksList.querySelector('#btn-add-local-files-empty');
@@ -9855,6 +9858,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       item.appendChild(thumbEl);
       item.appendChild(infoEl);
+      if ((pl.tracks || []).some((t) => t && t.platform !== 'local')) {
+        const get = document.createElement('button');
+        get.type = 'button';
+        get.className = 'btn-icon-pill playlist-item-download';
+        get.title = T('Download playlist');
+        get.setAttribute('aria-label', `${T('Download playlist')}: ${pl.name || ''}`);
+        get.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10.5l5 5 5-5M4 20.5h16"/></svg>';
+        get.addEventListener('click', (e) => { e.stopPropagation(); openDownloadAllModal(pl); });
+        item.appendChild(get);
+      }
 
       item.addEventListener('click', () => {
         openPlaylistDetail(pl.id);
@@ -10195,6 +10208,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     return newPl;
   }
 
+  // the playlist page's button says how much of the playlist is on this device already
+  async function refreshPlaylistDownloadButton(pl) {
+    const btn = document.getElementById('btn-download-playlist');
+    const label = document.getElementById('btn-download-playlist-label');
+    if (!btn || !label) return;
+    const online = (pl.tracks || []).filter((t) => t && t.platform !== 'local');
+    btn.style.display = online.length ? '' : 'none';
+    btn.disabled = false;
+    label.textContent = T('Download playlist');
+    if (!online.length) return;
+    const there = await downloadedInFolder(online).catch(() => null);
+    if (!there || state.currentPlaylistId !== pl.id) return;
+    const left = there.filter((x) => !x).length;
+    btn.disabled = !left;
+    label.textContent = !left ? T('Downloaded') : left < online.length ? Tf('Download {0} more', left) : T('Download playlist');
+  }
+  window.addEventListener('phosphor:library', () => {
+    if (state.currentView !== 'playlist-detail') return;
+    const pl = state.playlists.find((p) => p.id === state.currentPlaylistId);
+    if (pl) refreshPlaylistDownloadButton(pl);
+  });
+
   function openPlaylistDetail(playlistId) {
     const pl = state.playlists.find(p => p.id === playlistId);
     if (!pl) return;
@@ -10238,6 +10273,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (opening) { const main = document.querySelector('.main-content'); if (main) main.scrollTop = 0; }
     if (el.playlistTracksList) renderTracks(el.playlistTracksList, filtered, 'playlist');
+    refreshPlaylistDownloadButton(pl);
     switchView('playlist-detail');
     renderPlaylistsList();
     if (opening) loadPlaylistSuggestions(pl, false);
@@ -21442,6 +21478,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.PhosphorCore = {
     state,
     playWithAutoplay: (t) => playWithAutoplay(t),
+    refreshLibrary: () => renderLocalView(true),
+    addToPlaylistDialog: (t) => openAddToPlaylistModal(t),
     download: (t) => openDownloadModal(t),
     analyser: () => (audioEngine && audioEngine.getAnalyserNode ? audioEngine.getAnalyserNode() : null),
     radioOn: () => !!activeSongRadio(),

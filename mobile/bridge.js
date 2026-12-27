@@ -1,6 +1,8 @@
 // Runs Phosphor's own server.js inside the iOS app and makes app.js think it is talking to the
 // desktop backend on 127.0.0.1. Loaded before app.js.
-const { Capacitor } = require('@capacitor/core');
+const { Capacitor, registerPlugin } = require('@capacitor/core');
+if (Capacitor.getPlatform() === 'android') globalThis.__phosphorDevice = registerPlugin('PhosphorDevice'); // device-music.js
+globalThis.__phosphorFileSrc = (uri) => Capacitor.convertFileSrc(uri);
 const store = require('./shims/store');
 const http = require('./shims/http');
 const fs = require('./shims/fs');
@@ -110,6 +112,7 @@ const abortError = () => new DOMException('The operation was aborted.', 'AbortEr
 
 const fileUrls = new Map();
 async function fileUrlFor(vpath) {
+  if (String(vpath).startsWith('content://')) return Capacitor.convertFileSrc(vpath); // a song of the phone's own (device-music.js)
   if (!fileUrls.has(vpath)) {
     await fs._flush(); // a just-written file must reach disk before the WebView reads it
     fileUrls.set(vpath, store.fileUrl(vpath, mimeOf(vpath)));

@@ -2819,6 +2819,7 @@ const LIBRARY_MIME_TYPES = {
 
 async function handleLibraryFile(req, res, trackId) {
   const item = hasOwn(libraryIndex, trackId) ? libraryIndex[trackId] : null;
+  if (item && item.uri && res.__pipeFile) return res.__pipeFile(item.uri); // a song in the phone's own storage
   if (!item || !item.file) {
     res.writeHead(404);
     return res.end('File not found in library');
@@ -7004,6 +7005,38 @@ const server = http.createServer(guardHandler(async (req, res) => {
     return;
   }
 
+  // all songs of the phone's chosen folders (mobile/device-music.js): new ones come in, ones that are gone go
+  if (parsedUrl.pathname === '/api/library-scan' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      const reply = (status, o) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+      const payload = safeJsonParse(body, null);
+      if (!STREAM_VIA_CACHE || !payload || !Array.isArray(payload.items)) return reply(400, { success: false, error: 'nothing to add' });
+      const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+      const keep = new Set();
+      let added = 0;
+      for (const it of payload.items.slice(0, 50000)) {
+        if (!it || !/^content:\/\/media\/[\w-]+\/audio\/media\/\d+$/.test(it.uri || '') || typeof it.path !== 'string') continue;
+        // by where the file is, so playlists still know it after Android numbers its index anew
+        const id = `local_${crypto.createHash('sha1').update(it.path).digest('hex').slice(0, 12)}`;
+        const old = hasOwn(libraryIndex, id) ? libraryIndex[id] : null;
+        if (old && old.file) continue; // the same name was added as a file before
+        keep.add(id);
+        if (!old || (old.hidden && payload.picked)) added++;
+        libraryIndex[id] = {
+          id, uri: it.uri, ext: str(it.ext, 5).toLowerCase(), title: str(it.title, 300) || 'Untitled', artist: str(it.artist, 300) || 'Unknown artist', album: str(it.album, 300),
+          duration: Number(it.duration) || 0, addedAt: (old && old.addedAt) || (Number(it.added) > 0 ? Number(it.added) * 1000 : Date.now()), ...(old && old.hidden && !payload.picked ? { hidden: true } : {}),
+        };
+      }
+      let removed = 0;
+      for (const id of Object.keys(libraryIndex)) if (libraryIndex[id].uri && !keep.has(id)) { delete libraryIndex[id]; removed++; }
+      saveLibraryIndex();
+      reply(200, { success: true, added, removed, total: keep.size });
+    });
+    return;
+  }
+
   if (parsedUrl.pathname === '/api/library-update' && req.method === 'POST') {
     let body = '';
     req.on('data', chunk => { if (res.writableEnded) return; body += chunk; if (body.length > MAX_BODY_BYTES) { body = ''; req.removeAllListeners('data'); req.removeAllListeners('end'); res.writeHead(413, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: false, error: 'payload too large' })); req.resume(); } });
@@ -7027,15 +7060,17 @@ const server = http.createServer(guardHandler(async (req, res) => {
   }
 
   if (parsedUrl.pathname === '/api/library') {
-    const items = Object.values(libraryIndex).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-    queueLocalCovers(items.map(item => item.id));
+    const items = Object.values(libraryIndex).filter((item) => !item.hidden).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+    queueLocalCovers(items.filter((item) => item.file).map(item => item.id));
+    const ownCover = (item) => (item.uri && globalThis.__phosphorFileSrc ? globalThis.__phosphorFileSrc(`${item.uri}/albumart`) : '');
     const list = items.map(item => ({
         id: item.id,
         platform: 'local',
         title: item.title,
         artist: item.artist,
+        ...(item.album ? { album: item.album } : {}),
         duration: Number(item.duration) || 0,
-        thumbnail: fs.existsSync(localCoverPath(item.id)) ? withToken(`${serverOrigin()}/api/local-cover?id=${encodeURIComponent(item.id)}`) : ''
+        thumbnail: item.uri ? ownCover(item) : fs.existsSync(localCoverPath(item.id)) ? withToken(`${serverOrigin()}/api/local-cover?id=${encodeURIComponent(item.id)}`) : ''
       }));
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(list));
@@ -7065,7 +7100,8 @@ const server = http.createServer(guardHandler(async (req, res) => {
               if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
             } catch (e) {}
           }
-          delete libraryIndex[id];
+          // a song of a scanned folder stays on the phone; hidden, or the next scan would bring it back
+          if (item.uri) item.hidden = true; else delete libraryIndex[id];
           saveLibraryIndex();
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
