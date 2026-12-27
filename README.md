@@ -13,6 +13,7 @@ Phosphor is a fork of [Muriel](https://github.com/cloverscripts/riff-muriel) by 
 - **Paste links.** Any number of YouTube and Spotify links at once, to songs, albums or playlists: play, save or download them all. Spotify songs are matched on YouTube.
 - **Downloads page.** Every download in one list with its progress. Pause, cancel or retry one song or all of them. The list survives a restart.
 - **Your own music.** Android: tick the folders on your phone and all their songs are added at once, played from where they are. Windows: add files or a whole folder.
+- **Playlist files.** Opens .m3u and .m3u8 playlists from Musicolet and other players. Files named by yt-dlp are recognised by their YouTube id, so the playlist also works on your other device.
 - **Complete files.** Album, year, track number, genre, cover and lyrics (timed ones when there are any) are written into each downloaded file, on Windows and Android.
 - **Match downloads.** The Sync key compares two linked devices only when you press Check now, and downloads only what you confirm. Each device downloads its own copy.
 

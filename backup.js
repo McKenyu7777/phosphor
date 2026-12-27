@@ -63,6 +63,10 @@
   }
 
   async function importPlaylistFiles(files) {
+    // .m3u playlists of other players have their own reader, which shows the songs first
+    const lists = files.filter((f) => /\.m3u8?$/i.test(f.name));
+    if (lists.length && core) { document.querySelectorAll('#create-playlist-modal').forEach((m) => core.closeModal(m)); window.PhosphorLinkBox.openFiles(lists); }
+    files = files.filter((f) => !lists.includes(f));
     if (!files.length || !core) return;
     const found = [];
     for (const f of files.slice(0, 20)) {

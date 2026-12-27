@@ -13,8 +13,8 @@ const run = (libraryIndex, payload, phone = true) => {
   let out; const on = {};
   const req = { method: 'POST', on: (e, f) => { on[e] = f; } };
   const res = { writeHead: (s) => { out = { status: s }; }, end: (b) => Object.assign(out, JSON.parse(b)) };
-  new Function('parsedUrl', 'req', 'res', 'libraryIndex', 'STREAM_VIA_CACHE', 'safeJsonParse', 'crypto', 'hasOwn', 'saveLibraryIndex', route)(
-    { pathname: '/api/library-scan' }, req, res, libraryIndex, phone, (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } }, crypto, (o, k) => Object.prototype.hasOwnProperty.call(o, k), () => {});
+  new Function('parsedUrl', 'req', 'res', 'libraryIndex', 'STREAM_VIA_CACHE', 'safeJsonParse', 'crypto', 'hasOwn', 'saveLibraryIndex', 'path', route)(
+    { pathname: '/api/library-scan' }, req, res, libraryIndex, phone, (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } }, crypto, (o, k) => Object.prototype.hasOwnProperty.call(o, k), () => {}, require('node:path'));
   on.data(JSON.stringify(payload)); on.end();
   return out;
 };
@@ -43,4 +43,10 @@ test('only addresses of the phone\'s music are taken, and only on phones', () =>
   run(index, { items: [song(1, { uri: 'file:///data/x' }), song(2, { uri: 'content://contacts/1' }), null] });
   assert.deepStrictEqual(index, {});
   assert.strictEqual(run(index, { items: [song(1)] }, false).status, 400);
+});
+test('a YouTube song plays from the file saved from that video', () => {
+  const at = src.indexOf('let ownFiles = null;');
+  const make = new Function('libraryIndex', 'youtubeIdIn', 'fs', 'path', 'LIBRARY_DIR', `${src.slice(at, src.indexOf('function saveLibraryIndex', at))}; return ownFileOf;`);
+  const own = make({ a: { id: 'a', uri: 'content://media/1', name: 'Real [6s3-N3TnWKw].mp3' }, b: { id: 'b', uri: 'content://media/2', name: 'x [AFaxRI-9iWM].mp3', hidden: true } }, require('../playlist-file-core').youtubeIdIn, fs, require('node:path'), '/x');
+  assert.deepStrictEqual([own('6s3-N3TnWKw').id, own('AFaxRI-9iWM'), own('')], ['a', null, null]);
 });

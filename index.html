@@ -1733,7 +1733,7 @@
                       <polyline points="9 15 12 12 15 15"></polyline>
                     </svg>
                   </span>
-                  <span class="setting-name" data-i18n>Playlist file (JSON)</span>
+                  <span class="setting-name" data-i18n>Playlist file (M3U or JSON)</span>
                 </div>
                 <button class="btn-pill-primary" id="btn-open-json-import" type="button">Import</button>
               </div>
@@ -2697,20 +2697,21 @@
           <button class="cpm-service-btn btn-open-link-import" data-platform="yandex" type="button" title="Yandex Music" aria-label="Import from Yandex Music">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12.928 1.5l-1.93 7.64L5.69 3.63l4.13 6.72L2 9.48l7.36 2.91L3.1 17.5l6.98-3.51-.83 8.51 2.77-7.79 4.79 6.64-2.58-7.61 7.77 1.34-6.62-4.29 6.12-4.96-7.44 2.41L16.92 1.5l-3.992 6.84L12.928 1.5z"/></svg>
           </button>
-          <button class="cpm-service-btn" id="btn-cpm-json" type="button" title="JSON file" aria-label="Import from a JSON file">
+          <button class="cpm-service-btn" id="btn-cpm-json" type="button" title="Playlist file (M3U or JSON)" aria-label="Import from a playlist file">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><polyline points="9 15 12 12 15 15"></polyline></svg>
           </button>
         </div>
       </div>
     </div>
   </div>
-  <input type="file" id="json-playlist-file-input" accept=".json,application/json" multiple style="display:none">
+  <input type="file" id="json-playlist-file-input" accept=".json,.m3u,.m3u8,application/json" multiple style="display:none">
   <input type="file" id="account-file-input" accept=".json,.rfacc,application/json,application/octet-stream" style="display:none">
 
   <div class="modal-backdrop hidden" id="link-box-modal" data-state="empty" role="dialog" aria-modal="true" aria-labelledby="link-box-title">
     <div class="settings-card vfd-dialog">
       <div class="vfd-dialog-head"><h2 id="link-box-title" data-i18n>Paste links</h2><button type="button" class="btn-icon-pill" id="btn-link-close" title="Close" aria-label="Close">&times;</button></div>
       <form id="link-box-form"><textarea id="link-box-input" class="m3-input" rows="3" placeholder="YouTube or Spotify links, one per line" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" aria-label="YouTube or Spotify links"></textarea><button class="btn-pill-primary" type="submit" data-i18n>Read</button></form>
+      <div class="link-box-file"><button type="button" class="btn-outline-pill" id="btn-link-file" data-i18n>Open playlist file (.m3u)</button><input type="file" id="link-box-file" accept=".m3u,.m3u8" multiple hidden></div>
       <ol id="link-box-list"></ol>
       <p id="link-box-status" role="status"></p>
       <div class="link-box-actions"><button type="button" class="btn-pill-primary" id="btn-link-download">Download</button><button type="button" class="btn-outline-pill" id="btn-link-play" data-i18n>Play</button><button type="button" class="btn-outline-pill" id="btn-link-save">Save playlist</button></div>
@@ -3633,6 +3634,7 @@
   <script src="share-link.js"></script>
   <script src="recommend-core.js"></script>
   <script src="link-box-core.js"></script>
+  <script src="playlist-file-core.js"></script>
   <script src="download-match-core.js"></script>
   <script src="app.js"></script>
   <script src="update-core.js"></script>

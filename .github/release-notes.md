@@ -1,6 +1,6 @@
-## Phosphor 1.2.0
+## Phosphor 1.3.0
 
-- Android: "Add folder" in Files lists the folders with music on your phone. Tick some and all their songs are added at once, without copying. New songs in them show up by themselves.
-- Presets and Playlists open again.
-- "Add" on the dash puts the playing song in a playlist, and you can type a new playlist's name right away.
-- Download a whole playlist from the Playlists panel or its page.
+- Import playlists from other players (.m3u, .m3u8), several at once: Paste links → Open playlist file.
+- Songs you already have on the device play from your own file instead of being loaded from YouTube, when the file name carries the YouTube id (as yt-dlp names them).
+
+New in 1.2.0: whole music folders on Android, an "Add" key on the dash, playlist downloads.

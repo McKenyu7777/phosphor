@@ -13,6 +13,7 @@ const PORT = 38472;
 const { DATA_DIR, CACHE_DIR, CUSTOM_LYRICS_DIR, LYRICS_DIR, THUMBNAILS_DIR, METADATA_PATH, LIBRARY_DIR, LIBRARY_PATH, ytDlpCommand, resolveDownloadDir, resolveBinary } = require('./platform');
 // iOS can't hand a cross-origin stream to Web Audio, so it plays everything from the disk cache.
 const STREAM_VIA_CACHE = !!require('./platform').STREAM_VIA_CACHE;
+const { youtubeIdIn } = require('./playlist-file-core');
 const logger = require('./logger');
 const { getSystemAudioOutputInfo } = require('./audio-output');
 const ytmArtist = require('./ytm-artist');
@@ -320,7 +321,23 @@ function saveTrackMetadata(cleanId, meta) {
 
 let libraryIndex = readJsonFile(LIBRARY_PATH);
 
+// YouTube id -> the song of the user's own files saved from that video (yt-dlp puts the id in the file's name)
+let ownFiles = null;
+function ownFileOf(id) {
+  if (!id) return null;
+  if (!ownFiles) {
+    ownFiles = new Map();
+    for (const item of Object.values(libraryIndex)) {
+      const yt = item && !item.hidden && (youtubeIdIn(item.name) || youtubeIdIn(item.title));
+      if (yt) ownFiles.set(yt, item);
+    }
+  }
+  const item = ownFiles.get(id);
+  return item && (item.uri || (item.file && fs.existsSync(path.join(LIBRARY_DIR, item.file)))) ? item : null;
+}
+
 function saveLibraryIndex() {
+  ownFiles = null;
   try {
     writeJsonFile(LIBRARY_PATH, libraryIndex);
   } catch (e) {}
@@ -2425,8 +2442,13 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
 
   const [cachedFile, downloadedName] = await Promise.all([
     cleanId ? findCachedFile(cleanId) : Promise.resolve(null),
-    (title || artist) ? findDownloadedFile(title, artist) : Promise.resolve(null)
+    findDownloadedFile(title, artist, cleanId)
   ]);
+  const own = ownFileOf(cleanId);
+  if (own) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ success: true, isLocal: true, streamUrl: withToken(`${serverOrigin()}/api/library-file?id=${encodeURIComponent(own.id)}`) }));
+  }
 
   if (cachedFile) {
     const data = {
@@ -3003,6 +3025,8 @@ async function buildDownloadsIndex() {
       if (!AUDIO_EXTENSIONS.has(ext)) continue;
       const base = entry.name.slice(0, entry.name.length - ext.length).toLowerCase();
       if (base) map.set(base, entry.name);
+      const yt = youtubeIdIn(entry.name);
+      if (yt) map.set(`[${yt}]`, entry.name); // saved with yt-dlp itself: known by its video
     }
   } catch (e) {}
   downloadsIndex = map;
@@ -3010,13 +3034,13 @@ async function buildDownloadsIndex() {
   return map;
 }
 
-async function findDownloadedFile(title, artist) {
-  if (!title && !artist) return null;
+async function findDownloadedFile(title, artist, id = '') {
+  if (!title && !artist && !id) return null;
   if (!downloadsIndex || Date.now() - downloadsIndexBuiltAt > DOWNLOADS_INDEX_TTL) {
     await buildDownloadsIndex();
   }
   const key = `${sanitizeFilename(artist || 'unknown artist')} - ${sanitizeFilename(title || 'untitled')}`.toLowerCase();
-  return downloadsIndex.get(key) || null;
+  return (id && downloadsIndex.get(`[${id}]`)) || downloadsIndex.get(key) || null;
 }
 
 async function cleanupDownloadArtifacts(dir, beforeSet, baseName, videoId, chosenExt, keepSuccessFile) {
@@ -6882,7 +6906,8 @@ const server = http.createServer(guardHandler(async (req, res) => {
           if (!t || typeof t !== 'object') return false;
           const title = typeof t.title === 'string' ? t.title : '';
           const artist = typeof t.artist === 'string' ? t.artist : '';
-          if ((title || artist) && await findDownloadedFile(title, artist)) return true;
+          const video = cleanTrackId(typeof t.id === 'string' ? t.id : '');
+          if (ownFileOf(video) || await findDownloadedFile(title, artist, video)) return true;
           // "Download all" (#29) only skips songs that are in the Downloads folder, not ones merely cached
           if (payload.filesOnly) return false;
           const id = cleanTrackId(typeof t.id === 'string' ? t.id : '');
@@ -6989,6 +7014,7 @@ const server = http.createServer(guardHandler(async (req, res) => {
             ext: item.ext || path.extname(item.file).slice(1).toLowerCase(),
             title: title,
             artist: artist,
+            name: rawName.slice(0, 300),
             duration: 0,
             addedAt: Date.now()
           };
@@ -7025,7 +7051,7 @@ const server = http.createServer(guardHandler(async (req, res) => {
         keep.add(id);
         if (!old || (old.hidden && payload.picked)) added++;
         libraryIndex[id] = {
-          id, uri: it.uri, ext: str(it.ext, 5).toLowerCase(), title: str(it.title, 300) || 'Untitled', artist: str(it.artist, 300) || 'Unknown artist', album: str(it.album, 300),
+          id, uri: it.uri, name: path.basename(it.path).slice(0, 300), ext: str(it.ext, 5).toLowerCase(), title: str(it.title, 300) || 'Untitled', artist: str(it.artist, 300) || 'Unknown artist', album: str(it.album, 300),
           duration: Number(it.duration) || 0, addedAt: (old && old.addedAt) || (Number(it.added) > 0 ? Number(it.added) * 1000 : Date.now()), ...(old && old.hidden && !payload.picked ? { hidden: true } : {}),
         };
       }
@@ -7069,6 +7095,7 @@ const server = http.createServer(guardHandler(async (req, res) => {
         title: item.title,
         artist: item.artist,
         ...(item.album ? { album: item.album } : {}),
+        ...(item.name ? { name: item.name } : {}),
         duration: Number(item.duration) || 0,
         thumbnail: item.uri ? ownCover(item) : fs.existsSync(localCoverPath(item.id)) ? withToken(`${serverOrigin()}/api/local-cover?id=${encodeURIComponent(item.id)}`) : ''
       }));

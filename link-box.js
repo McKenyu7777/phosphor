@@ -8,6 +8,58 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let items = []; // { link, state: 'waiting'|'busy'|'ready'|'error', note, name, cover, tracks, missing }
+  // a playlist file (.m3u): songs with a YouTube id are ready, others are looked for on this device, then on YouTube
+  async function readFile(item) {
+    const C = window.PhosphorCore;
+    const mine = run;
+    const gone = () => mine !== run || !items.includes(item);
+    item.state = 'busy';
+    item.note = T('Reading the file…');
+    render();
+    try {
+      const F = window.PhosphorPlaylistFile;
+      if (item.file.size > 5e6) throw Object.assign(new Error('x'), { shown: 'This file is too big to be a playlist' });
+      const bytes = await item.file.arrayBuffer();
+      let text;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { text = new TextDecoder('windows-1252').decode(bytes); }
+      const list = F.parseM3u(text, item.file.name);
+      if (!list.songs.length) throw Object.assign(new Error('x'), { shown: 'No songs found in this file' });
+      const found = list.songs.map((s) => (s.id ? { id: s.id, url: s.url, title: s.title, artist: s.artist, duration: s.duration, platform: 'youtube', thumbnail: `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg` } : null));
+      const byName = list.songs.map((s, i) => i).filter((i) => !found[i]);
+      if (byName.length) {
+        const library = await fetch(`${C.base()}/api/library`).then((r) => r.json()).catch(() => []);
+        const own = F.fileFinder(Array.isArray(library) ? library : []);
+        for (const i of byName) { const t = own(list.songs[i]); if (t) found[i] = { ...t }; }
+        const rest = byName.filter((i) => !found[i]);
+        let done = 0;
+        const lane = async () => {
+          for (let i; (i = rest.shift()) != null && !gone();) {
+            const s = list.songs[i];
+            found[i] = (await C.matchTracks([{ title: s.title, artist: s.artist, duration: s.duration }]).catch(() => []))[0] || null;
+            if (gone()) return;
+            item.note = Tf('Finding songs on YouTube: {0} of {1}', ++done, done + rest.length);
+            render();
+          }
+        };
+        await Promise.all([lane(), lane(), lane()]);
+      }
+      if (gone()) return;
+      const tracks = found.filter(Boolean);
+      if (!tracks.length) throw Object.assign(new Error('x'), { shown: 'None of these songs were found on YouTube' });
+      Object.assign(item, { state: 'ready', note: '', name: list.name || T('Playlist'), cover: '', tracks, missing: list.songs.length - tracks.length + list.skipped, lost: list.songs.filter((s, i) => !found[i]).map((s) => s.title) });
+    } catch (e) {
+      if (gone()) return;
+      Object.assign(item, { state: 'error', note: T(e.shown || 'Couldn’t read this file') });
+    }
+    render();
+  }
+  function takeFiles(files) {
+    const good = [...files].filter((f) => /\.m3u8?$/i.test(f.name)).slice(0, 50);
+    if (good.length < files.length) window.PhosphorCore.toast(I18n.Tm('Only .m3u and .m3u8 playlist files can be opened here'), 'info');
+    items.push(...good.map((file) => ({ file, link: { service: 'file', kind: 'playlist', url: `file:${file.name}:${file.size}` }, state: 'waiting', note: '' })));
+    render();
+    if (good.length) readAll();
+  }
   let run = 0;    // closing the box or removing everything makes answers still on their way void
   let reading = false;
 
@@ -19,6 +71,7 @@
   };
   async function read(item) {
     const C = window.PhosphorCore;
+    if (item.file) return readFile(item);
     const { link } = item;
     const mine = run;
     const gone = () => mine !== run || !items.includes(item);
@@ -64,8 +117,8 @@
   const isSong = (i) => i.link.kind === 'track';
   const SERVICE = { youtube: 'YouTube', spotify: 'Spotify' };
   function rowHtml(i, n) {
-    const what = i.state === 'ready' ? (isSong(i) ? i.tracks[0].title : i.name) : `${SERVICE[i.link.service]} ${T(i.link.kind === 'track' ? 'song' : i.link.kind)}`;
-    const sub = i.state === 'ready' ? (isSong(i) ? i.tracks[0].artist : Tf('{0} songs', i.tracks.length) + (i.missing ? `, ${Tf('{0} not found on YouTube', i.missing)}` : '')) : i.state === 'waiting' ? T('Waiting') : i.note;
+    const what = i.state === 'ready' ? (isSong(i) ? i.tracks[0].title : i.name) : i.file ? i.file.name : `${SERVICE[i.link.service]} ${T(i.link.kind === 'track' ? 'song' : i.link.kind)}`;
+    const sub = i.state === 'ready' ? (isSong(i) ? i.tracks[0].artist : Tf('{0} songs', i.tracks.length) + (i.missing ? `, ${Tf(i.file ? '{0} not found' : '{0} not found on YouTube', i.missing)}${i.lost && i.lost.length ? `: ${i.lost.slice(0, 3).join(', ')}${i.lost.length > 3 ? '…' : ''}` : ''}` : '')) : i.state === 'waiting' ? T('Waiting') : i.note;
     const extra = i.state === 'error' ? `<button type="button" class="btn-outline-pill" data-lb="again" data-n="${n}">${esc(T('Retry'))}</button>`
       : i.state === 'ready' && i.link.list ? `<button type="button" class="btn-outline-pill" data-lb="whole" data-n="${n}">${esc(T('Use whole playlist'))}</button>` : '';
     return `<li class="lb-${i.state}"><div><b>${esc(what)}</b><span>${esc(sub)}</span></div>${extra}<button type="button" class="lb-x" data-lb="drop" data-n="${n}" aria-label="${esc(`${T('Remove')}: ${what}`)}">&times;</button></li>`;
@@ -86,7 +139,8 @@
     ul.scrollTop = top;
     $('link-box-status').textContent = busy && items.length > 1 ? Tf('Reading links: {0} of {1} done', items.length - busy, items.length)
       : ok.some((i) => i.link.service === 'spotify') ? T('Spotify songs are matched on YouTube, and a few matches can be wrong. Check before you download.') : '';
-    $('btn-link-download').textContent = songs.length > 1 ? Tf('Download {0} songs', songs.length) : T('Download');
+    const online = songs.filter((t) => t.platform !== 'local').length; // the rest are files on this device already
+    $('btn-link-download').textContent = online > 1 ? Tf('Download {0} songs', online) : T('Download');
     $('btn-link-save').textContent = T(ok.length === 1 && isSong(ok[0]) ? 'Add to favorites' : ok.filter((i) => !isSong(i)).length + (ok.some(isSong) ? 1 : 0) > 1 ? 'Save playlists' : 'Save playlist');
   }
 
@@ -115,6 +169,7 @@
     C.openModal($('link-box-modal'));
     if (text) take(text); else setTimeout(() => $('link-box-input').focus(), 220);
   }
+  function openFiles(files) { open(' '); takeFiles(files); }
   function close() { run++; items = []; window.PhosphorCore.closeModal($('link-box-modal')); }
 
   function mount() {
@@ -124,6 +179,11 @@
     document.querySelectorAll('[data-open-link-box]').forEach((b) => b.addEventListener('click', () => open()));
     $('btn-link-close').addEventListener('click', close);
     $('link-box-form').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+    const picker = $('link-box-file');
+    // Android greys out .m3u files when a type is asked for, so there everything can be picked
+    if (document.documentElement.classList.contains('is-mobile')) for (const p of [picker, $('json-playlist-file-input')]) if (p) p.removeAttribute('accept');
+    $('btn-link-file').addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => { const files = [...picker.files]; picker.value = ''; if (files.length) takeFiles(files); });
     const input = $('link-box-input');
     input.addEventListener('paste', () => setTimeout(() => { if (Link.parseMusicLinks(input.value).links.length) submit(); }, 0));
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
@@ -162,7 +222,9 @@
       if (!songs.length) return;
       const name = ok.length === 1 ? (isSong(ok[0]) ? songs[0].title : ok[0].name) : T('Pasted links');
       close();
-      C.downloadAll({ name, tracks: songs });
+      const online = songs.filter((t) => t.platform !== 'local');
+      if (!online.length) { C.toast(I18n.Tm('These songs are already on this device'), 'info'); return; }
+      C.downloadAll({ name, tracks: online });
     });
     // links pasted into the search box open here instead of being searched as words
     const search = $('search-input');
@@ -174,5 +236,5 @@
     });
   }
   if (window.PhosphorCore) mount(); else window.addEventListener('phosphor:ready', mount, { once: true });
-  window.PhosphorLinkBox = { open };
+  window.PhosphorLinkBox = { open, openFiles };
 })();

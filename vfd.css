@@ -354,3 +354,6 @@ html.is-mobile .rail-drawer { left: 8px !important; }
 .playlist-actions .btn-outline-pill, .playlist-actions .m3-dropdown-trigger { white-space: nowrap; flex: none; }
 .playlist-item .playlist-item-download { display: inline-flex !important; opacity: 1 !important; visibility: visible !important; align-items: center; justify-content: center; color: var(--md-sys-color-on-surface-variant); }
 .sidebar .rail-icon-btn { border-radius: 0 !important; }
+.link-box-file { margin: -4px 0 12px; }
+#link-box-list .lb-ready { min-width: 0; }
+#link-box-list .lb-ready > div > span { white-space: normal; }
