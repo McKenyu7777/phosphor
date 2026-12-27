@@ -20,8 +20,11 @@
       const F = window.PhosphorPlaylistFile;
       if (item.file.size > 5e6) throw Object.assign(new Error('x'), { shown: 'This file is too big to be a playlist' });
       const bytes = await item.file.arrayBuffer();
+      if (!bytes.byteLength) throw Object.assign(new Error('x'), { shown: 'This file arrived empty. Move it to Downloads on your phone and open it from there.' });
       let text;
-      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { text = new TextDecoder('windows-1252').decode(bytes); }
+      const mark = new Uint8Array(bytes.slice(0, 2)).join();
+      if (mark === '255,254' || mark === '254,255') text = new TextDecoder(mark === '255,254' ? 'utf-16le' : 'utf-16be').decode(bytes);
+      else try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { text = new TextDecoder('windows-1252').decode(bytes); }
       const list = F.parseM3u(text, item.file.name);
       if (!list.songs.length) throw Object.assign(new Error('x'), { shown: 'No songs found in this file' });
       const found = list.songs.map((s) => (s.id ? { id: s.id, url: s.url, title: s.title, artist: s.artist, duration: s.duration, platform: 'youtube', thumbnail: `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg` } : null));
@@ -52,6 +55,23 @@
       Object.assign(item, { state: 'error', note: T(e.shown || 'Couldn’t read this file') });
     }
     render();
+  }
+  // Android: the app reads the files itself (DeviceMusicPlugin.java says why). -> files, or null: use the page's picker
+  async function pickOnPhone() {
+    const device = window.__phosphorDevice;
+    if (!device || !device.openFiles) return null;
+    let got;
+    try { got = await device.openFiles(); } catch (e) { console.warn('[playlist file]', e && e.message); return null; }
+    const out = [];
+    for (const f of got.files || []) {
+      if (f.error) { console.warn('[playlist file]', f.name, f.error); window.PhosphorCore.toast(I18n.Tm('Could not open {0}', f.name), 'error'); continue; }
+      const bytes = Uint8Array.from(atob(f.data || ''), (c) => c.charCodeAt(0));
+      // some file apps hide the ending from other apps
+      const known = /\.(?:m3u8?|json)$/i.test(f.name);
+      const m3u = !known && new TextDecoder().decode(bytes.slice(0, 12)).includes('#EXTM3U');
+      out.push(new File([bytes], m3u ? `${f.name.replace(/\.[a-z0-9]{2,5}$/i, '')}.m3u` : f.name));
+    }
+    return out;
   }
   function takeFiles(files) {
     const good = [...files].filter((f) => /\.m3u8?$/i.test(f.name)).slice(0, 50);
@@ -182,7 +202,7 @@
     const picker = $('link-box-file');
     // Android greys out .m3u files when a type is asked for, so there everything can be picked
     if (document.documentElement.classList.contains('is-mobile')) for (const p of [picker, $('json-playlist-file-input')]) if (p) p.removeAttribute('accept');
-    $('btn-link-file').addEventListener('click', () => picker.click());
+    $('btn-link-file').addEventListener('click', async () => { const files = await pickOnPhone(); if (!files) picker.click(); else if (files.length) takeFiles(files); });
     picker.addEventListener('change', () => { const files = [...picker.files]; picker.value = ''; if (files.length) takeFiles(files); });
     const input = $('link-box-input');
     input.addEventListener('paste', () => setTimeout(() => { if (Link.parseMusicLinks(input.value).links.length) submit(); }, 0));
@@ -236,5 +256,5 @@
     });
   }
   if (window.PhosphorCore) mount(); else window.addEventListener('phosphor:ready', mount, { once: true });
-  window.PhosphorLinkBox = { open, openFiles };
+  window.PhosphorLinkBox = { open, openFiles, pickOnPhone };
 })();

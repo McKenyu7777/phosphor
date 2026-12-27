@@ -1,11 +1,18 @@
 package io.github.mckenyu7777.phosphor;
 
 import android.Manifest;
+import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentUris;
+import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+
+import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -13,10 +20,15 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -91,6 +103,71 @@ public class DeviceMusicPlugin extends Plugin {
             out.put("songs", songs);
             call.resolve(out);
         });
+    }
+
+    // Small files the user picks (playlists), read here. The page's own file picker trusts the size the phone's file
+    // app reports, and some report none: the file then arrives empty.
+    @PluginMethod
+    public void openFiles(PluginCall call) {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(call, pick, "filesPicked");
+        } catch (Exception e) {
+            call.reject("no file picker on this phone");
+        }
+    }
+
+    @ActivityCallback
+    private void filesPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        List<Uri> uris = new ArrayList<>();
+        Intent data = result.getResultCode() == Activity.RESULT_OK ? result.getData() : null;
+        if (data != null) {
+            ClipData many = data.getClipData();
+            if (many != null) for (int i = 0; i < Math.min(many.getItemCount(), 50); i++) uris.add(many.getItemAt(i).getUri());
+            else if (data.getData() != null) uris.add(data.getData());
+        }
+        worker.execute(() -> {
+            JSArray files = new JSArray();
+            for (Uri uri : uris) {
+                JSObject file = new JSObject();
+                file.put("name", nameOf(uri));
+                try {
+                    file.put("data", Base64.encodeToString(bytesOf(uri), Base64.NO_WRAP));
+                } catch (Exception e) {
+                    file.put("error", String.valueOf(e.getMessage()));
+                }
+                files.put(file);
+            }
+            JSObject out = new JSObject();
+            out.put("files", files);
+            call.resolve(out);
+        });
+    }
+
+    private String nameOf(Uri uri) {
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+        } catch (Exception ignored) {}
+        String last = uri.getLastPathSegment();
+        return last == null ? "file" : last.substring(last.lastIndexOf('/') + 1);
+    }
+
+    private byte[] bytesOf(Uri uri) throws java.io.IOException {
+        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new java.io.IOException("could not be opened");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > 20 * 1024 * 1024) throw new java.io.IOException("too big");
+            }
+            return out.toByteArray();
+        }
     }
 
     private static String text(Cursor c, int column) {

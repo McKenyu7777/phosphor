@@ -55,7 +55,9 @@
     exportPlaylists(s ? s.playlists : [], B.fileName(me && P().list().length > 1 ? `phosphor-playlists-${me}` : 'phosphor-playlists', 'json'));
   }
 
-  function pickPlaylistFiles() {
+  async function pickPlaylistFiles() {
+    const picked = window.PhosphorLinkBox ? await window.PhosphorLinkBox.pickOnPhone() : null;
+    if (picked) { importPlaylistFiles(picked); return; }
     const input = $('json-playlist-file-input');
     if (!input) return;
     input.value = '';
