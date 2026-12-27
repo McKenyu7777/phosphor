@@ -1,10 +1,7 @@
-## Phosphor 1.3.1
+## Phosphor 1.4.0
 
-- Android: playlist files that said "No songs found in this file" are read directly by the app now.
-
-New in 1.3.0:
-
-- Import playlists from other players (.m3u, .m3u8), several at once: Paste links → Open playlist file.
-- Songs you already have on the device play from your own file instead of being loaded from YouTube, when the file name carries the YouTube id (as yt-dlp names them).
-
-New in 1.2.0: whole music folders on Android, an "Add" key on the dash, playlist downloads.
+- Sync compares both devices as soon as you press it, and one button downloads the new songs on each. Pick a period (1 to 30 days, or all) and untick what you don't want. Update both devices.
+- Songs saved by yt-dlp and other apps count too: the YouTube link inside each file is read.
+- Files has a Recently added list, with total time, Play and Shuffle.
+- Windows: when YouTube refuses to stream a song (error 403), Phosphor downloads it first and then plays it.
+- Fixed a crash that stopped the next song from loading early.

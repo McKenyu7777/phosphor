@@ -27,10 +27,13 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The songs already on the phone, read from Android's own media index (what music players list), so whole folders
@@ -101,6 +104,41 @@ public class DeviceMusicPlugin extends Plugin {
             JSObject out = new JSObject();
             out.put("granted", true);
             out.put("songs", songs);
+            call.resolve(out);
+        });
+    }
+
+    // The YouTube address yt-dlp, WaveGrab and Phosphor write into a song, looked for in the start of each file; an
+    // address in a tag made for it comes before one a description happens to mention (file-info.js does the same)
+    private static final String LINK = "https?://(?:www\\.|music\\.)?(?:youtube\\.com/watch\\?v=|youtu\\.be/)([\\w-]{11})";
+    private static final Pattern TAGGED = Pattern.compile("(?:purl|WOAS|WEBSITE|YouTube|COMM|comment)[\\s\\S]{0,16}?" + LINK, Pattern.CASE_INSENSITIVE);
+    private static final Pattern ANY = Pattern.compile(LINK, Pattern.CASE_INSENSITIVE);
+
+    @PluginMethod
+    public void links(PluginCall call) {
+        JSArray uris = call.getArray("uris", new JSArray());
+        worker.execute(() -> {
+            JSObject ids = new JSObject();
+            for (int i = 0; i < uris.length(); i++) {
+                String uri = uris.optString(i, "");
+                if (!uri.startsWith("content://media/")) continue;
+                try (InputStream in = getContext().getContentResolver().openInputStream(Uri.parse(uri))) {
+                    if (in == null) continue;
+                    byte[] head = new byte[128 * 1024];
+                    int have = 0;
+                    int n;
+                    while (have < head.length && (n = in.read(head, have, head.length - have)) > 0) have += n;
+                    String s = new String(head, 0, have, StandardCharsets.ISO_8859_1);
+                    Matcher m = TAGGED.matcher(s);
+                    if (!m.find()) {
+                        m = ANY.matcher(s);
+                        if (!m.find()) continue;
+                    }
+                    ids.put(uri, m.group(1));
+                } catch (Exception ignored) {} // gone or unreadable: it just has no address
+            }
+            JSObject out = new JSObject();
+            out.put("ids", ids);
             call.resolve(out);
         });
     }

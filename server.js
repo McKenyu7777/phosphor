@@ -14,6 +14,7 @@ const { DATA_DIR, CACHE_DIR, CUSTOM_LYRICS_DIR, LYRICS_DIR, THUMBNAILS_DIR, META
 // iOS can't hand a cross-origin stream to Web Audio, so it plays everything from the disk cache.
 const STREAM_VIA_CACHE = !!require('./platform').STREAM_VIA_CACHE;
 const { youtubeIdIn } = require('./playlist-file-core');
+const { readFileInfo } = require('./file-info');
 const logger = require('./logger');
 const { getSystemAudioOutputInfo } = require('./audio-output');
 const ytmArtist = require('./ytm-artist');
@@ -328,7 +329,7 @@ function ownFileOf(id) {
   if (!ownFiles) {
     ownFiles = new Map();
     for (const item of Object.values(libraryIndex)) {
-      const yt = item && !item.hidden && (youtubeIdIn(item.name) || youtubeIdIn(item.title));
+      const yt = item && !item.hidden && (item.yt || youtubeIdIn(item.name) || youtubeIdIn(item.title));
       if (yt) ownFiles.set(yt, item);
     }
   }
@@ -1835,6 +1836,7 @@ async function prefetchTrack(trackUrl, trackId, platform, meta = null, priority 
   try {
     const target = youtubeExtractTarget(trackUrl, cleanId, platform);
     trackUrl = target.url;
+    if (target.youtube && cleanId && meta && youtubeRefuses()) { await downloadTrackToDisk(trackUrl, cleanId, platform, meta, priority); return; }
     if (!isSafeMediaUrl(trackUrl)) return;
     let streamUrl = target.youtube ? await fastYouTubeStream(trackUrl, cleanId) : null;
     if (!streamUrl) {
@@ -2539,6 +2541,17 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
     return res.end(JSON.stringify(outcome));
   }
 
+  if (ytTarget.youtube && cleanId && youtubeRefuses()) {
+    await downloadTrackToDisk(trackUrl, cleanId, platform, meta, 'play');
+    if (await findCachedFile(cleanId)) {
+      const outcome = { success: true, isLocal: true, streamUrl: withToken(`${serverOrigin()}/api/local-track?id=${encodeURIComponent(cleanId)}`) };
+      resolveLookup(outcome);
+      if (cacheKey && streamUrlCache.get(cacheKey) === inFlightEntry) streamUrlCache.delete(cacheKey);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(outcome));
+    }
+  }
+
   let streamUrl = null;
 
   if (isSafeMediaUrl(trackUrl) && ytTarget.youtube) streamUrl = await fastYouTubeStream(trackUrl, cleanId);
@@ -2890,6 +2903,11 @@ function forgetStreamUrl(streamUrl) {
   }
 }
 
+// YouTube answers some networks' streams with 403 while the same song downloads fine: for a while, songs are then
+// downloaded into the offline cache and played from there, as phones do
+let youtubeRefusedUntil = 0;
+const youtubeRefuses = () => Date.now() < youtubeRefusedUntil;
+
 async function handleAudioProxy(req, res, targetUrl) {
   if (!targetUrl) {
     res.writeHead(400);
@@ -2967,6 +2985,7 @@ async function handleAudioProxy(req, res, targetUrl) {
         // a media URL YouTube now refuses must not be handed out again from the lookup cache: the next
         // play (or a source switch) resolves the song afresh instead of reusing the dead link (#18)
         if (status === 403 || status === 410) forgetStreamUrl(targetUrl);
+        if (status === 403 && streamSource.isGoogleVideoUrl(targetUrl)) youtubeRefusedUntil = Date.now() + 30 * 60 * 1000;
         // the audio element loads with crossorigin="anonymous": googlevideo's own CORS answer (for youtube.com)
         // must not replace ours, or the element refuses the stream it just got
         res.writeHead(status, streamSource.downstreamHeaders(proxyRes.headers));
@@ -3014,6 +3033,27 @@ let downloadsIndex = null;
 let downloadsIndexBuiltAt = 0;
 const DOWNLOADS_INDEX_TTL = 15000;
 
+// what the files in the Downloads folder say about themselves, read once per file (computers only: a phone would have
+// to load each whole song, so there the page asks Android instead)
+const fileInfos = new Map(); // name -> { stamp, added, info }
+async function downloadInfo(name) {
+  const file = path.join(getDownloadsDir(), name);
+  const st = await fs.promises.stat(file);
+  const stamp = `${st.size}:${st.mtimeMs}`;
+  let e = fileInfos.get(name);
+  if (!e || e.stamp !== stamp) {
+    const info = STREAM_VIA_CACHE ? {} : await readFileInfo(file).catch(() => ({}));
+    // a copied file keeps its old date, and some downloads carry the upload's: it came here when it was created here
+    e = { stamp, added: Math.round(Math.max(st.mtimeMs || 0, st.birthtimeMs || 0)), info };
+    fileInfos.set(name, e);
+  }
+  return e;
+}
+async function eachDownload(names, fn) {
+  const todo = [...names];
+  await Promise.all(Array.from({ length: 12 }, async () => { for (let n; (n = todo.shift()) !== undefined;) { const e = await downloadInfo(n).catch(() => null); if (e) fn(n, e); } }));
+}
+
 async function buildDownloadsIndex() {
   const dir = getDownloadsDir();
   const map = new Map();
@@ -3028,6 +3068,7 @@ async function buildDownloadsIndex() {
       const yt = youtubeIdIn(entry.name);
       if (yt) map.set(`[${yt}]`, entry.name); // saved with yt-dlp itself: known by its video
     }
+    if (!STREAM_VIA_CACHE) await eachDownload(new Set(map.values()), (name, e) => { if (e.info.id) map.set(`[${e.info.id}]`, name); });
   } catch (e) {}
   downloadsIndex = map;
   downloadsIndexBuiltAt = Date.now();
@@ -6963,9 +7004,26 @@ const server = http.createServer(guardHandler(async (req, res) => {
 
   // the songs in the Downloads folder, read back from their "Artist - Title" names, to rebuild a lost
   // playlist from them (#46)
+  // every song in the Downloads folder with its video and when it came (recent.js, download-match.js)
+  if (parsedUrl.pathname === '/api/device-songs') {
+    const names = new Set((await buildDownloadsIndex()).values());
+    const songs = [];
+    await eachDownload(names, (file, { added, info }) => {
+      const base = file.slice(0, file.length - path.extname(file).length).replace(/\s*\[[\w-]{11}\]$/, (x) => (youtubeIdIn(file) ? '' : x));
+      const cut = base.indexOf(' - ');
+      const id = youtubeIdIn(file) || info.id || '';
+      // without a video the file is found again by its name, so the name is what it is called
+      const named = id && info.title;
+      const artist = named ? info.artist : cut > 0 ? base.slice(0, cut).trim() : '';
+      songs.push({ file, id, added, artist: /^unknown artist$/i.test(artist) ? '' : artist, title: named ? info.title : (cut > 0 ? base.slice(cut + 3) : base).trim(), album: info.album || '', duration: info.duration || 0 });
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ success: true, songs }));
+  }
+
   if (parsedUrl.pathname === '/api/downloads-list') {
     const map = await buildDownloadsIndex();
-    const songs = [...map.values()].sort((a, b) => a.localeCompare(b)).map((file) => {
+    const songs = [...new Set(map.values())].sort((a, b) => a.localeCompare(b)).map((file) => {
       const base = file.slice(0, file.length - path.extname(file).length);
       const cut = base.indexOf(' - ');
       const artist = cut > 0 ? base.slice(0, cut).trim() : '';
@@ -7052,6 +7110,7 @@ const server = http.createServer(guardHandler(async (req, res) => {
         if (!old || (old.hidden && payload.picked)) added++;
         libraryIndex[id] = {
           id, uri: it.uri, name: path.basename(it.path).slice(0, 300), ext: str(it.ext, 5).toLowerCase(), title: str(it.title, 300) || 'Untitled', artist: str(it.artist, 300) || 'Unknown artist', album: str(it.album, 300),
+          ...(/^[\w-]{11}$/.test(it.yt || '') ? { yt: it.yt } : {}),
           duration: Number(it.duration) || 0, addedAt: (old && old.addedAt) || (Number(it.added) > 0 ? Number(it.added) * 1000 : Date.now()), ...(old && old.hidden && !payload.picked ? { hidden: true } : {}),
         };
       }
@@ -7096,6 +7155,8 @@ const server = http.createServer(guardHandler(async (req, res) => {
         artist: item.artist,
         ...(item.album ? { album: item.album } : {}),
         ...(item.name ? { name: item.name } : {}),
+        ...(item.yt || youtubeIdIn(item.name) ? { yt: item.yt || youtubeIdIn(item.name) } : {}),
+        fileAdded: Number(item.addedAt) || 0,
         duration: Number(item.duration) || 0,
         thumbnail: item.uri ? ownCover(item) : fs.existsSync(localCoverPath(item.id)) ? withToken(`${serverOrigin()}/api/local-cover?id=${encodeURIComponent(item.id)}`) : ''
       }));

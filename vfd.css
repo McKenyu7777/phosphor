@@ -357,3 +357,23 @@ html.is-mobile .rail-drawer { left: 8px !important; }
 .link-box-file { margin: -4px 0 12px; }
 #link-box-list .lb-ready { min-width: 0; }
 #link-box-list .lb-ready > div > span { white-space: normal; }
+/* Files: all / recently added, and the periods (also in Match downloads) */
+.files-tabs { display: flex; gap: 8px; margin: 0 0 12px; border-bottom: 1px solid #1f2628; }
+.files-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--md-sys-color-on-surface-variant); font: 500 16px/1 var(--font-family); padding: 14px 6px; min-height: 44px; cursor: pointer; }
+.files-tabs button.active { color: var(--md-sys-color-on-surface); border-color: var(--vfd); }
+.recent-bar, #recent-tracks-list { display: none; }
+#view-local.is-recent .recent-bar { display: block; }
+#view-local.is-recent #recent-tracks-list { display: flex; }
+#view-local.is-recent #local-tracks-list, #view-local.is-recent #local-subtitle { display: none !important; }
+.day-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; margin-bottom: 12px; }
+.day-chips::-webkit-scrollbar { display: none; }
+.day-chip { flex: none; min-height: 40px; padding: 0 14px; background: #0b0f10; border: 1px solid #2a3335; border-radius: 3px; color: var(--md-sys-color-on-surface-variant); font: 500 14px/1 var(--font-family); cursor: pointer; }
+.day-chip.active { border-color: var(--vfd); color: var(--vfd); }
+.recent-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.recent-row span { flex: 1; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--md-sys-color-on-surface-variant); }
+.recent-row button:disabled, .dl-foot button:disabled { opacity: .45; pointer-events: none; }
+.dl-songs label { display: flex; gap: 12px; align-items: center; flex: 1 1 0; min-width: 0; min-height: 28px; cursor: pointer; }
+.dl-songs input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--vfd); }
+.dl-foot { margin-top: 16px; }
+/* nothing may push the whole window sideways towards the hidden side panel */
+html:not(.is-mobile) .app-layout { overflow: clip !important; }

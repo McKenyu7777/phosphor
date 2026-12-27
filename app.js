@@ -3767,6 +3767,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   let navigatingBack = false;
 
+  let prefetchNextQueueTrack = () => {}; // set with the player's events below; the drawing loop calls it too
   const shuffleBag = { queue: null, played: new Set(), next: [] }; // see pickShuffleIndex
 
   // A song that can't be played used to stop a whole playlist. When playing through a list (or after Next)
@@ -6852,13 +6853,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Each look-up starts yt-dlp, which can run a JavaScript runtime at full CPU (#16), so the computer
     // only looks up the one song that plays next, and only near the end of this one. Phones download
     // whole songs to play them, so they start on that halfway through.
-    async function prefetchNextQueueTrack() {
+    prefetchNextQueueTrack = async () => {
       const nextTrack = peekNextQueueTrack();
       if (!nextTrack || nextTrack.platform === 'local' || !(nextTrack.url || nextTrack.id)) return;
       await findOnYoutube(nextTrack);
       const q = `url=${encodeURIComponent(nextTrack.url || '')}&id=${encodeURIComponent(nextTrack.id || '')}&platform=${nextTrack.platform || state.platform}&title=${encodeURIComponent(nextTrack.title || '')}&artist=${encodeURIComponent(nextTrack.artist || '')}&duration=${encodeURIComponent(nextTrack.duration || 0)}&thumbnail=${encodeURIComponent(nextTrack.thumbnail || '')}`;
       fetch(`http://127.0.0.1:${state.serverPort}/api/${isPhoneApp ? 'stream-info' : 'prefetch'}?${q}&next=1`).catch(() => {});
-    }
+    };
 
     el.nativeAudio.addEventListener('playing', () => {
       failStreak = 0;
@@ -21479,6 +21480,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     state,
     playWithAutoplay: (t) => playWithAutoplay(t),
     refreshLibrary: () => renderLocalView(true),
+    renderTracks: (box, list, context) => renderTracks(box, list, context),
+    matches: (t, q) => matchesTrackQuery(t, normalizeSearch(q)),
     addToPlaylistDialog: (t) => openAddToPlaylistModal(t),
     download: (t) => openDownloadModal(t),
     analyser: () => (audioEngine && audioEngine.getAnalyserNode ? audioEngine.getAnalyserNode() : null),

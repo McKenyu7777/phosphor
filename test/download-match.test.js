@@ -24,3 +24,14 @@ test('only plain song details are accepted from the other device', () => {
   const [s] = unique([{ ...t('A', 'a', '1'), url: 'file:///etc/passwd', thumbnail: 'javascript:alert(1)', evil: 1, platform: 'zzz' }]);
   assert.deepStrictEqual(s, { id: '1', title: 'a', artist: 'A', platform: 'youtube', url: '', thumbnail: '' });
 });
+const { inventory, gettable } = require('../download-match-core');
+test('files count as downloads whatever app saved them, newest first, and keep when they came', () => {
+  const pc = inventory([t('A', 'old', 'aaaaaaaaaa1', { added: 100 }), t('A', 'new', 'aaaaaaaaaa2', { added: 900 }), { title: 'noid', artist: 'A', have: true, added: 5 }, { title: 'named', artist: 'A', have: true, added: 7 }], [t('A', 'named', 'aaaaaaaaaa3')]);
+  assert.deepStrictEqual(pc.map((s) => [s.title, s.id, s.added]), [['old', 'aaaaaaaaaa1', 100], ['new', 'aaaaaaaaaa2', 900], ['noid', '', 5], ['named', 'aaaaaaaaaa3', 7]]);
+  const r = compareDownloads([], pc);
+  assert.deepStrictEqual(names(r.missingHere), ['new', 'old', 'named']); // nobody can fetch the one without a video
+});
+test('a file without a video still counts as there', () => {
+  assert.deepStrictEqual(compareDownloads([{ title: 'one', artist: 'A', have: true }], [t('A', 'one', '1')]).missingHere, []);
+  assert.deepStrictEqual(gettable([{ title: 'x', artist: '', id: 'nope', url: '' }]), []);
+});

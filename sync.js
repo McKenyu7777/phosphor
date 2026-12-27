@@ -589,7 +589,7 @@
         rows.push(`<div class="setting-item sync-device"><span class="sync-dev-icon">${deviceIcon(m.kind)}</span><div class="sync-dev-text"><b>${esc(m.name)}</b><span class="${on ? 'sync-online' : ''}" data-i18n>${on ? 'Connected' : ago(seen[id])}</span></div><button class="btn-outline-pill" data-act="unlink" data-id="${esc(id)}" data-i18n>Unlink</button></div>`);
       }
       parts.push(`<div class="m3-group">${rows.join('')}</div>`);
-      parts.push(`<div class="m3-group"><div class="setting-item"><div class="setting-item-top" style="align-items:center;"><div style="display:flex;flex-direction:column;gap:2px;"><span class="setting-name" data-i18n>Match downloads</span><span class="sync-note" data-i18n>See which downloads each device is missing. Only checks when you press it.</span></div><button class="btn-outline-pill" type="button" data-open-dl-match data-i18n>Open</button></div></div></div>`);
+      parts.push(`<div class="m3-group"><div class="setting-item"><div class="setting-item-top" style="align-items:center;"><div style="display:flex;flex-direction:column;gap:2px;"><span class="setting-name" data-i18n>Match downloads</span><span class="sync-note" data-i18n>Compare both devices and get the new songs on each. Only checks when you press it.</span></div><button class="btn-outline-pill" type="button" data-open-dl-match data-i18n>Open</button></div></div></div>`);
     }
     const pairing = linking ? linkPanel() : wantCode || (joining && (joining.busy || joining.error)) ? joinForm() : linkButtons();
     parts.push(`<div class="m3-group"><div class="setting-item sync-block">${group && !linking ? '<span class="setting-name" data-i18n>Link another device</span>' : ''}${pairing}</div></div>`);

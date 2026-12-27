@@ -27,7 +27,7 @@
       // without tags Android gives the file's name as the title: "Artist - Song" says who it is
       const m = !s.artist && /^(?:\d{1,3}[.\s-]+)?(.+?)\s+-\s+(.+)$/.exec(name);
       return {
-        uri: s.uri, path: s.path, size: Number(s.size) || 0, ext: (/\.([a-z0-9]{1,5})$/i.exec(file) || [])[1] || '',
+        uri: s.uri, path: s.path, ...(s.yt ? { yt: s.yt } : {}), size: Number(s.size) || 0, ext: (/\.([a-z0-9]{1,5})$/i.exec(file) || [])[1] || '',
         title: m ? m[2] : s.title || name, artist: m ? m[1] : s.artist || 'Unknown artist', album: s.album || '', duration: Math.round(Number(s.duration) || 0), added: Number(s.added) || 0,
       };
     });
@@ -44,9 +44,38 @@
   const chosen = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   let last = 0;
 
+  // which YouTube video each file was saved from: read from the file once (DeviceMusicPlugin.links), then remembered
+  const LINKS = 'phosphor_dl_links';
+  let links = null;
+  const linkKey = (s) => `${s.path}:${s.size}`;
+  const learnt = () => { if (!links) { try { links = JSON.parse(localStorage.getItem(LINKS) || '{}') || {}; } catch (e) { links = {}; } } return links; };
+  const withLinks = (list) => list.map((s) => { const yt = s && learnt()[linkKey(s)]; return yt ? { ...s, yt } : s; });
+  // -> true when a video was found that wasn't known
+  async function learn(list) {
+    const todo = list.filter((s) => s && s.path && !(linkKey(s) in learnt()));
+    let found = false;
+    for (let i = 0; i < todo.length; i += 100) {
+      const part = todo.slice(i, i + 100);
+      const got = await plugin().links({ uris: part.map((s) => s.uri) });
+      part.forEach((s) => { const yt = (got.ids || {})[s.uri] || ''; links[linkKey(s)] = yt; if (yt) found = true; });
+    }
+    if (todo.length) try { localStorage.setItem(LINKS, JSON.stringify(links)); } catch (e) {}
+    return found;
+  }
+  // the songs Phosphor saved in Music/Phosphor: file name -> { id, added, duration }, or null without permission
+  api.downloads = async () => {
+    if (!plugin() || !plugin().links) return null;
+    const got = await plugin().list({ ask: false });
+    if (!got.granted) return null;
+    const dirs = new Set(chosen());
+    const all = got.songs || [];
+    if (await learn(all.filter((s) => s.path && (dirs.has(dirOf(s.path)) || /\/Phosphor$/.test(dirOf(s.path))))) && dirs.size) await save(all, [...dirs]);
+    return new Map(withLinks(all).filter((s) => s.path && /\/Phosphor$/.test(dirOf(s.path))).map((s) => [s.path.slice(s.path.lastIndexOf('/') + 1), { id: s.yt || '', added: (Number(s.added) || 0) * 1000, duration: Number(s.duration) || 0 }]));
+  };
+
   async function save(songs, dirs, picked) {
     const C = root.PhosphorCore;
-    const res = await fetch(`${C.base()}/api/library-scan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: songsIn(songs, dirs), picked: !!picked }) });
+    const res = await fetch(`${C.base()}/api/library-scan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: songsIn(withLinks(songs), dirs), picked: !!picked }) });
     const d = await res.json();
     if (!d.success) throw new Error(d.error || 'scan failed');
     if (d.added || d.removed || picked) C.refreshLibrary();

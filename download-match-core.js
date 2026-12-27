@@ -13,7 +13,10 @@
     if (!t || typeof t !== 'object' || t.platform === 'local') return null;
     const out = { id: text(String(t.id == null ? '' : t.id), 200), title: text(t.title, 300), artist: text(t.artist, 300), platform: PLATFORMS.includes(t.platform) ? t.platform : 'youtube', url: https(t.url), thumbnail: https(t.thumbnail) };
     if (Number(t.duration) > 0) out.duration = Math.round(Number(t.duration));
-    return out.title && (out.url || out.id) ? out : null;
+    if (Number(t.added) > 0) out.added = Math.round(Number(t.added)); // when the file came onto that device
+    // a file that doesn't say which video it is: it counts as there, but nobody can fetch it by link
+    if (!out.url && !out.id) { if (t.have) out.have = true; else return null; }
+    return out.title ? out : null;
   }
   const keyOf = (t) => {
     const n = rec.cleanVideoTitle(t.title, t.artist);
@@ -34,12 +37,21 @@
     }
     return out;
   }
+  // the songs of a device: its files, and the songs known there whose file exists (they may name a file's video)
+  function inventory(files, known) {
+    const by = new Map((known || []).map((t) => [keyOf(t), t]));
+    const named = (files || []).filter(Boolean).map((f) => { const k = !f.id && !f.url && f.title ? by.get(keyOf({ title: String(f.title), artist: String(f.artist || '') })) : null; return k ? { ...f, id: k.id, url: k.url, platform: k.platform, thumbnail: k.thumbnail } : f; });
+    return unique([...named, ...(known || [])]);
+  }
+  // songs a device can download, with an address for each
+  const gettable = (l) => l.map((t) => (t.have ? null : t.url ? t : /^[\w-]{11}$/.test(t.id) ? { ...t, url: `https://www.youtube.com/watch?v=${t.id}` } : null)).filter(Boolean);
   function compareDownloads(mine, theirs) {
     const a = unique(mine);
     const b = unique(theirs);
-    const minus = (x, y) => { const both = unique([...y, ...x]); return both.slice(y.length); };
+    const newest = (p, q) => (q.added || 0) - (p.added || 0);
+    const minus = (x, y) => gettable(unique([...y, ...x]).slice(y.length)).sort(newest);
     return { missingHere: minus(b, a), missingThere: minus(a, b) };
   }
-  const api = { compact, unique, compareDownloads };
+  const api = { compact, unique, inventory, gettable, compareDownloads };
   if (node) module.exports = api; else root.PhosphorDownloadMatch = api;
 })(typeof window !== 'undefined' ? window : globalThis);
