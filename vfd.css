@@ -177,8 +177,6 @@ body { background: #060809 !important; }
 .link-key { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid #1f2628; border-radius: 4px; background: #0c1011; color: var(--md-sys-color-on-surface); font: 500 14px/1 var(--font-family); cursor: pointer; z-index: 4; }
 .link-key:hover { border-color: var(--vfd); color: var(--vfd); }
 .link-key svg { width: 17px; height: 17px; }
-#splash-logo svg { display: none; }
-#splash-logo::after { content: 'PHOSPHOR'; font: 600 34px/1 'Barlow Condensed', sans-serif; letter-spacing: .1em; color: #2ff0cf; }
 
 /* ---------- link box, match downloads ---------- */
 .vfd-dialog { width: min(520px, calc(100vw - 32px)) !important; max-height: min(680px, calc(100vh - 48px)); overflow-y: auto; padding: 22px 24px 24px !important; display: block !important; }
@@ -329,8 +327,8 @@ html.is-mobile .sidebar { padding-inline: 0 !important; }
 html.is-mobile .sidebar-nav { flex: 5 1 0 !important; min-width: 0; }
 html.is-mobile .rail-action-group { flex: 1 1 0 !important; width: auto; min-width: 0; }
 html.is-mobile .sidebar :is(.nav-item, .rail-icon-btn) { flex: 1 1 0; width: auto !important; min-width: 0; }
-html.is-mobile body.np-open #vfd-dash .dash-keys > .keys-a { flex: 0 0 62.5% !important; }
-html.is-mobile body.np-open #vfd-dash .dash-keys > .keys-b { flex: 0 0 37.5% !important; }
+html.is-mobile body.np-open #vfd-dash .dash-keys > .keys-a { flex: 0 0 71.43% !important; }
+html.is-mobile body.np-open #vfd-dash .dash-keys > .keys-b { flex: 0 0 28.57% !important; }
 body.mini #vfd-dash .dash-song .track-meta { grid-column: 1 / -1 !important; grid-row: 1 !important; width: 100% !important; text-align: left !important; }
 body.mini #vfd-dash .dash-song .track-title-marquee { max-width: 100% !important; width: 100% !important; margin: 0 !important; text-align: left !important; }
 body.mini #vfd-dash .track-title, body.mini #vfd-dash .track-artist { text-align: left !important; justify-content: flex-start !important; }
@@ -476,3 +474,9 @@ html.is-mobile #view-favorites .view-header { display: none; }
 .pop-menu.pop-menu button:not(#x):is(:hover, :focus-visible) { background: #1a2224 !important; }
 .pop-menu.pop-menu button.hidden:not(#x), .pop-menu.pop-menu button[hidden]:not(#x) { display: none !important; }
 .list-tools :is(.m3-dropdown-trigger, .btn-outline-pill) { font-size: 14px !important; }
+
+/* while the intro covers the app, things take their place at once instead of sliding there; the dash's own gauge
+   appears where the intro's lands */
+html.intro-on body > :not(#intro), html.intro-on body > :not(#intro) * { transition-duration: 0s !important; transition-delay: 0s !important; }
+#vfd-tach { transition: opacity .18s; }
+html.intro-dock #vfd-tach { opacity: 0; transition: none; }

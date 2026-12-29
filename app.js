@@ -72,50 +72,6 @@
   });
 })();
 
-// Riff 43 splash: Phosphor's star draws itself while the app starts (computers only; phones show their own launch
-// screen). styles.css also fades it out on its own after a few seconds, so a startup error can't leave it up.
-(function phosphorSplash() {
-  const splash = document.getElementById('splash');
-  const host = document.getElementById('splash-logo');
-  if (!splash || !host) return;
-  const perf = /^(1|true)$/.test(localStorage.getItem('phosphor_perf_mode') || '');
-  const reduced = localStorage.getItem('phosphor_adv_reduce_motion') === 'true' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  if (document.documentElement.classList.contains('is-mobile') || perf || reduced) { splash.remove(); return; }
-  const finish = () => {
-    if (!splash.isConnected || splash.classList.contains('hide')) return;
-    splash.classList.add('hide');
-    setTimeout(() => splash.remove(), 480);
-  };
-  const safety = setTimeout(finish, 1850);
-  try {
-    const paths = Array.from(host.querySelectorAll('path'));
-    const lengths = paths.map((p) => {
-      const len = typeof p.getTotalLength === 'function' ? p.getTotalLength() : 2000;
-      Object.assign(p.style, { fillOpacity: '0', stroke: 'var(--md-sys-color-primary, #D0BCFF)', strokeWidth: '14px', strokeLinejoin: 'round', strokeDasharray: String(len), strokeDashoffset: String(len) });
-      return len;
-    });
-    const t0 = performance.now();
-    const ease = (t) => 1 - Math.pow(1 - t, 3);
-    const tick = (now) => {
-      const p = Math.min(1, (now - t0) / 1150);
-      const draw = ease(Math.min(1, p / 0.72));
-      const fill = p < 0.5 ? 0 : ease((p - 0.5) / 0.5);
-      host.style.transform = `scale(${(1.28 - 0.28 * ease(p)).toFixed(3)})`;
-      paths.forEach((el, i) => {
-        el.style.strokeDashoffset = (lengths[i] * (1 - draw)).toFixed(1);
-        el.style.fillOpacity = fill.toFixed(3);
-        el.style.strokeOpacity = (1 - fill * 0.65).toFixed(3);
-      });
-      if (p < 1) requestAnimationFrame(tick);
-      else { clearTimeout(safety); finish(); }
-    };
-    requestAnimationFrame(tick);
-  } catch (e) {
-    clearTimeout(safety);
-    finish();
-  }
-})();
-
 document.addEventListener('DOMContentLoaded', async () => {
   try { localStorage.removeItem('phosphor_stats'); } catch (e) {}
 
@@ -18504,7 +18460,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       mixesTimer = setTimeout(() => { mixesTimer = 0; if (!document.hidden && state.isWindowVisible !== false) generateDailyMixes(false); }, 3000);
     }
     const wave = Array.isArray(myWaveCurrentTracks) ? myWaveCurrentTracks : [];
-    if (!wave.length && !mixes.length && !mixesBusy) { sec.hidden = true; return; }
+    // mixes that are about to be made hold their place from the start: coming in later they pushed the page down
+    const coming = mixesBusy || (!!mixesTimer && navigator.onLine !== false);
+    if (!wave.length && !mixes.length && !coming) { sec.hidden = true; return; }
     sec.hidden = false;
     row.innerHTML = '';
     const playWave = () => { const b = document.getElementById('btn-play-my-wave'); if (b) b.click(); };
@@ -18531,8 +18489,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         })
       }));
     });
-    if (mixesBusy) {
-      for (let n = mixes.length + 1; n <= Math.max(mixes.length + 1, plannedMixes); n++) row.appendChild(spSpinnerCard(`Daily Mix ${n}`));
+    if (coming) {
+      for (let n = mixes.length + 1; n <= Math.max(mixes.length + 1, plannedMixes || 3); n++) row.appendChild(spSpinnerCard(`Daily Mix ${n}`));
     }
     finishRow(row);
   }

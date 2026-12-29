@@ -69,6 +69,7 @@
     const next = lampColor();
     if (next === ink) return;
     ink = next;
+    try { localStorage.setItem('phosphor_dl_intro_ink', ink); } catch (e) {} // the intro starts in this colour next time
     const s = document.documentElement.style;
     s.setProperty('--vfd', ink);
     s.setProperty('--vfd-solid', ink);
@@ -224,8 +225,9 @@
     add.addEventListener('click', () => { if (C.state.currentTrack) C.addToPlaylistDialog(C.state.currentTrack); else C.toast(T('Play a song first'), 'info'); });
     const keys = {
       '.keys-a': [['btn-toggle-fav', 'Like'], [add, 'Add'], ['btn-playbar-more', 'Download'], [sync, 'Sync'], ['btn-playbar-share', 'Share'], ['btn-edit-current-track', 'Edit']],
-      '.keys-drive': [['btn-shuffle', 'Shuffle'], ['btn-prev', 'Prev'], ['btn-play-pause', ''], ['btn-next', 'Next'], ['btn-repeat', 'Repeat']],
-      '.keys-b': [['btn-playbar-radio', 'Radio'], ['btn-toggle-queue', 'Queue'], ['btn-toggle-lyrics-panel', 'Lyrics'], ['btn-open-settings', 'Audio'], ['btn-volume-mute', 'Mute']],
+      '.keys-drive': [['btn-shuffle', 'Shuffle'], ['btn-prev', 'Prev'], ['btn-play-pause', ''], ['btn-next', 'Next'], ['btn-repeat', 'Repeat'], ...(mobile ? [['btn-playbar-radio', 'Radio']] : [])],
+      // a phone's second row only shows with the full player open, so Radio stands in the first one there
+      '.keys-b': [...(mobile ? [] : [['btn-playbar-radio', 'Radio']]), ['btn-toggle-queue', 'Queue'], ['btn-toggle-lyrics-panel', 'Lyrics'], ['btn-open-settings', 'Audio'], ['btn-volume-mute', 'Mute']],
     };
     const caps = [];
     for (const [where, list] of Object.entries(keys)) {

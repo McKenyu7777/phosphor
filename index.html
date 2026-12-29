@@ -4,14 +4,38 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Phosphor</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Google+Sans+Text:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="vfd.css">
+  <style>
+    /* the intro has its own styles so it can be on screen before anything else has loaded (intro.js) */
+    html, body { background: #040708; }
+    #intro { position: fixed; inset: 0; z-index: 2147483000; --ink: #2ff0cf; color: var(--ink); -webkit-app-region: drag; animation: intro-giveup .4s 15s forwards; }
+    .intro-back { position: absolute; inset: 0; background: #040708; }
+    .intro-stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    .intro-gauge { position: relative; transform-origin: 0 0; will-change: transform; animation: intro-fade .25s both; }
+    .intro-gauge canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+    .intro-lit { position: absolute; inset: 0; overflow: hidden; will-change: transform; }
+    .intro-lit canvas { will-change: transform; }
+    .intro-test { animation: intro-test .62s .12s both linear; }
+    .intro-name { display: block; height: 24px; margin: 14px 0 0 1px; overflow: visible; fill: currentColor; transition: opacity .2s; }
+    .intro-name path { animation: intro-on .34s both linear; }
+    .intro-name path:nth-child(1) { animation-delay: .5s } .intro-name path:nth-child(2) { animation-delay: .56s } .intro-name path:nth-child(3) { animation-delay: .62s } .intro-name path:nth-child(4) { animation-delay: .68s }
+    .intro-name path:nth-child(5) { animation-delay: .74s } .intro-name path:nth-child(6) { animation-delay: .8s } .intro-name path:nth-child(7) { animation-delay: .86s } .intro-name path:nth-child(8) { animation-delay: .92s }
+    #intro.calm *, #intro.calm .intro-name path { animation: none; } #intro.calm .intro-test { display: none; }
+    @keyframes intro-fade { from { opacity: 0 } }
+    @keyframes intro-test { 0% { opacity: 0 } 14% { opacity: .9 } 24% { opacity: .55 } 34%, 62% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes intro-on { 0% { opacity: 0 } 25% { opacity: .8 } 45% { opacity: .2 } 100% { opacity: 1 } }
+    @keyframes intro-giveup { to { opacity: 0; visibility: hidden; pointer-events: none } }
+  </style>
 </head>
 <body class="no-nav-transition">
-  <div id="splash" aria-hidden="true"><div id="splash-logo"><svg viewBox="140 154 736 726" aria-hidden="true"><path d="M500 160Q543.2 476.8 860 520Q543.2 563.2 500 880Q456.8 563.2 140 520Q456.8 476.8 500 160Z"/><path d="M780 154Q791.5 238.5 876 250Q791.5 261.5 780 346Q768.5 261.5 684 250Q768.5 238.5 780 154Z"/></svg></div></div>
+  <div id="intro" role="status" aria-label="Loading Phosphor">
+    <div class="intro-back"></div>
+    <div class="intro-stage"><div class="intro-gauge"></div><svg class="intro-name" viewBox="0 0 4467 700" aria-hidden="true"><path d="M432 205Q432 295 384 350Q337 405 259 405H174Q169 405 169 410V688Q169 693 166 696Q162 700 157 700H65Q60 700 56 696Q53 693 53 688V11Q53 6 56 2Q60 -1 65 -1H253Q306 -1 346 25Q387 51 410 98Q432 145 432 205ZM316 208Q316 158 294 128Q271 99 234 99H174Q169 99 169 104V309Q169 314 174 314H234Q271 314 294 286Q316 257 316 208Z"/><path d="M886 0H978Q983 0 986 4Q990 7 990 12V688Q990 693 986 696Q983 700 978 700H886Q881 700 878 696Q874 693 874 688V405Q874 400 869 400H742Q737 400 737 405V688Q737 693 734 696Q730 700 725 700H633Q628 700 624 696Q621 693 621 688V12Q621 7 624 4Q628 0 633 0H725Q730 0 734 4Q737 7 737 12V294Q737 299 742 299H869Q874 299 874 294V12Q874 7 878 4Q881 0 886 0Z"/><path d="M1196 518V182Q1196 96 1248 44Q1301 -8 1387 -8Q1473 -8 1526 44Q1579 96 1579 182V518Q1579 604 1526 656Q1473 708 1387 708Q1301 708 1248 656Q1196 604 1196 518ZM1463 523V177Q1463 139 1442 116Q1421 92 1387 92Q1353 92 1332 116Q1312 139 1312 177V523Q1312 561 1332 584Q1353 608 1387 608Q1421 608 1442 584Q1463 561 1463 523Z"/><path d="M1765 527V501Q1765 496 1768 492Q1772 489 1777 489H1868Q1873 489 1876 492Q1880 496 1880 501V521Q1880 560 1900 584Q1919 608 1950 608Q1981 608 2001 586Q2021 563 2021 526Q2021 500 2010 481Q1999 462 1979 445Q1959 428 1915 396Q1865 360 1834 332Q1804 304 1784 264Q1763 225 1763 173Q1763 90 1813 41Q1863 -8 1945 -8Q2028 -8 2079 44Q2130 95 2130 180V204Q2130 209 2126 212Q2123 216 2118 216H2028Q2023 216 2020 212Q2016 209 2016 204V178Q2016 139 1996 116Q1977 92 1945 92Q1915 92 1896 114Q1877 135 1877 173Q1877 209 1898 234Q1918 259 1978 303Q2039 348 2070 376Q2101 405 2118 439Q2135 473 2135 520Q2135 605 2084 656Q2033 708 1950 708Q1867 708 1816 658Q1765 608 1765 527Z"/><path d="M2707 205Q2707 295 2660 350Q2612 405 2534 405H2449Q2444 405 2444 410V688Q2444 693 2440 696Q2437 700 2432 700H2340Q2335 700 2332 696Q2328 693 2328 688V11Q2328 6 2332 2Q2335 -1 2340 -1H2528Q2581 -1 2622 25Q2662 51 2684 98Q2707 145 2707 205ZM2591 208Q2591 158 2568 128Q2546 99 2509 99H2449Q2444 99 2444 104V309Q2444 314 2449 314H2509Q2546 314 2568 286Q2591 257 2591 208Z"/><path d="M3161 0H3253Q3258 0 3262 4Q3265 7 3265 12V688Q3265 693 3262 696Q3258 700 3253 700H3161Q3156 700 3152 696Q3149 693 3149 688V405Q3149 400 3144 400H3017Q3012 400 3012 405V688Q3012 693 3008 696Q3005 700 3000 700H2908Q2903 700 2900 696Q2896 693 2896 688V12Q2896 7 2900 4Q2903 0 2908 0H3000Q3005 0 3008 4Q3012 7 3012 12V294Q3012 299 3017 299H3144Q3149 299 3149 294V12Q3149 7 3152 4Q3156 0 3161 0Z"/><path d="M3471 518V182Q3471 96 3524 44Q3576 -8 3662 -8Q3748 -8 3801 44Q3854 96 3854 182V518Q3854 604 3801 656Q3748 708 3662 708Q3576 708 3524 656Q3471 604 3471 518ZM3738 523V177Q3738 139 3717 116Q3696 92 3662 92Q3628 92 3608 116Q3587 139 3587 177V523Q3587 561 3608 584Q3628 608 3662 608Q3696 608 3717 584Q3738 561 3738 523Z"/><path d="M4324 690 4239 403Q4237 399 4234 399H4181Q4176 399 4176 404V688Q4176 693 4172 696Q4169 700 4164 700H4072Q4067 700 4064 696Q4060 693 4060 688V12Q4060 7 4064 4Q4067 0 4072 0H4260Q4313 0 4354 26Q4394 51 4416 98Q4439 144 4439 204Q4439 266 4415 311Q4391 356 4348 379Q4344 380 4345 385L4443 686Q4444 688 4444 691Q4444 700 4433 700H4337Q4327 700 4324 690ZM4176 105V304Q4176 309 4181 309H4242Q4278 309 4300 281Q4323 253 4323 205Q4323 157 4300 128Q4278 100 4242 100H4181Q4176 100 4176 105Z"/></svg></div>
+  </div>
+  <script src="intro.js"></script>
+  <!-- after the intro on purpose: the browser shows what stands above a stylesheet while it loads -->
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vfd.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Google+Sans+Text:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
   <div id="fx-root"></div>
 
   <div class="m3-organic-bg">
